@@ -114,7 +114,7 @@ export class Match {
     Object.assign(p,best,{alive:true,ammo:MAGAZINE,shield:3.5,reload:0,delay:0,pitch:0,recoil:0,speed:0})
     if (p===this.me) this.phase='playing'
   }
-  fire(p) {
+  fire(p,aimed=false) {
     if(this.phase==='math' || this.phase==='ended' || !p.alive || p.ammo<1 || p.delay>0 || p.reload>0) return
     const user=p===this.me
     const spread=user ? 0 : {easy:.135,normal:.078,hard:.045}[this.settings.difficulty]
@@ -125,7 +125,7 @@ export class Match {
     if (user) this.stats.shots++
     else if (p.ammo===0) p.reload=2.8
     const dir=forward(p.yaw+(Math.random()-.5)*2*spread,p.pitch+(Math.random()-.5)*1.5*spread)
-    this.balls.push({owner:p,x:p.x,y:EYE,z:p.z,dir,age:0})
+    this.balls.push({owner:p,x:p.x,y:EYE,z:p.z,dir,age:0,aimed})
     this.events.push({type:'shot',p})
   }
   hit(p,by) {
@@ -200,9 +200,9 @@ export class Match {
       if (p===this.me) {
         this.aim(input.turn*dt*2.1,input.tilt*dt*1.4)
         const s=Math.sin(p.yaw), c=Math.cos(p.yaw)
-        const speed=(input.zoom?3:input.sprint?7.4:5.05)/Math.max(1,Math.hypot(input.x,input.y))
+        const speed=(input.aim?3:input.sprint?7.4:5.05)/Math.max(1,Math.hypot(input.x,input.y))
         move(p,(input.x*c-input.y*s)*speed,(-input.x*s-input.y*c)*speed,dt,this.arena)
-        if (input.fire) this.fire(p)
+        if (input.fire) this.fire(p,input.aim)
       } else {
         const a=this.ai(p,this.fighters,dt,this.time,mode,difficulty)
         move(p,a.vx,a.vz,dt,this.arena)

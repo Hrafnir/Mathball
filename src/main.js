@@ -5,7 +5,8 @@ import { hint } from './practice.js'
 
 const home=$('#home'), game=$('#game'), canvas=$('#screen')
 const keys=new Set()
-const input={x:0,y:0,turn:0,tilt:0,sprint:false,zoom:false,fire:false}
+const input={x:0,y:0,turn:0,tilt:0,sprint:false,aim:false,fire:false}
+const reticle=$('.reticle')
 const gauge=$('#gauge')
 gauge.innerHTML='<i></i>'.repeat(MAGAZINE)
 let match,view,paused=false,loading=false,locked=false,drag=false,trigger=false,tap=false
@@ -15,7 +16,9 @@ const active=()=>match && !loading && !paused && ['playing','queue'].includes(ma
 
 function clearInput(){
   keys.clear()
-  trigger=tap=drag=input.sprint=input.zoom=input.fire=false
+  trigger=tap=drag=input.sprint=input.aim=input.fire=false
+  view?.resetAim()
+  reticle.classList.remove('sighted')
 }
 function unlock() {
   clearInput()
@@ -39,20 +42,20 @@ document.addEventListener('pointerlockchange',()=>{
 })
 canvas.oncontextmenu=e=>e.preventDefault()
 canvas.onmousedown=e=>{
-  if(!active())return
+  if(!active() || match.phase!=='playing')return
+  if(e.button===2)input.aim=true
   if(!locked && !denied){lock(); return}
   if(e.button===0)trigger=tap=true
-  if(e.button===2)input.zoom=true
   drag=true
 }
 window.addEventListener('mouseup',e=>{
   if(e.button===0)trigger=false
-  if(e.button===2)input.zoom=false
-  drag=false
+  if(e.button===2)input.aim=false
+  drag=trigger||input.aim
 })
 window.addEventListener('mousemove',e=>{
   if (!active() || (!locked && !drag && !(denied && e.target===canvas)))return
-  const s=.00225*settings.sensitivity/100*(input.zoom?.58:1)
+  const s=.00225*settings.sensitivity/100*view.lookScale
   match.aim(-e.movementX*s,-e.movementY*s)
 })
 window.addEventListener('keydown',e=>{
@@ -73,8 +76,8 @@ function poll() {
   const down=k=>Number(keys.has(k))
   input.x=down('KeyD')-down('KeyA')
   input.y=down('KeyW')-down('KeyS')
-  input.turn=down('ArrowLeft')-down('ArrowRight')
-  input.tilt=down('ArrowUp')-down('ArrowDown')
+  input.turn=(down('ArrowLeft')-down('ArrowRight'))*view.lookScale
+  input.tilt=(down('ArrowUp')-down('ArrowDown'))*view.lookScale
   input.sprint=!!(down('ShiftLeft')||down('ShiftRight'))
   input.fire=trigger||keys.has('Space')||tap
 }
@@ -89,6 +92,7 @@ function timer(seconds){
 }
 function hud(){
   const {me,stats,score,time,zoneOwner,settings:s,phase}=match
+  reticle.classList.toggle('sighted',view.aim>.91)
   text('blue',score.blue);text('orange',score.orange)
   text('clock',s.mode==='time'?timer(s.minutes*60-time):'Først til '+s.target)
   text('game-mode',s.mode==='time'?'Lagkamp':'Sonekamp')

@@ -20,9 +20,9 @@ Magasinet har ti skudd. Ved omlading må du svare riktig på én oppgave. Hvis d
 | --- | --- |
 | Beveg deg | W A S D |
 | Løp | Hold Shift |
-| Sikt | Mus eller piltaster |
+| Se deg rundt | Mus eller piltaster |
 | Skyt | Venstre museknapp eller mellomrom |
-| Zoom | Hold høyre museknapp |
+| Bruk rødpunktsiktet med lett zoom | Hold høyre museknapp |
 | Lad om | R |
 | Svar | Skriv tallet og trykk Enter |
 | Pause | Esc eller P |

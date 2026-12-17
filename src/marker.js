@@ -7,6 +7,10 @@ const graphite = 0x252a45, rubber = 0x111528, ink = 0x080b15, steel = 0x9aabc8;
 const aqua = 0x00e4ff, teal = 0x0090a7, flame = 0xff6519, ice = 0xf2fbff;
 const up = new T.Vector3(0, 1, 0);
 const vec = (v) => new T.Vector3(...v);
+// The feed neck occupies the top rail. Roll the offset optic upright to aim.
+const cant = T.MathUtils.degToRad(72);
+const sightHeight = 10.5, sightZ = 8;
+const wrist = new T.Vector3(-7.4,-11.7,-5);
 
 // Bake static details into a single draw per surface finish.
 function parts() {
@@ -203,9 +207,9 @@ function hopper({box, tube, panel, add}) {
   box([0,13,17.14],[3.67,1.17,.42],flame,.2);
 }
 
-function forearm({tube, pad, box}) {
-  const wrist = [-7.4,-11.7,-5], elbow = [-35,-22,19];
-  const p = t => vec(wrist).lerp(vec(elbow), t).toArray();
+function forearm({tube}) {
+  const elbow = [-35,-22,19];
+  const p = t => wrist.clone().lerp(vec(elbow), t).toArray();
   tube(p(.04),elbow,4.32,6.5,0x133fe0,'fabric',16);
   for (const [a,b,r,c] of [
     [.02,.13,4.65,rubber], [.13,.18,4.74,aqua], [.18,.22,4.83,teal],
@@ -214,7 +218,10 @@ function forearm({tube, pad, box}) {
   ]) {
     tube(p(a),p(b),r,r+.08,c,'fabric',16);
   }
-  tube(wrist,[-2.8,-9,-7.2],4,3.82,rubber,'fabric');
+}
+
+function glove({tube, pad, box}) {
+  tube(wrist.toArray(),[-2.8,-9,-7.2],4,3.82,rubber,'fabric');
   pad([-3.1,-9,-7.3],[3.06,4.22,4.5],rubber);
   box([-5.2,-8.95,-7.5],[2.7,5.75,6.9],graphite,.9,[.22,.2,.32],'fabric');
   box([-6.8,-7.48,-5.96],[5.75,1.25,5.43],graphite,.58,[-.07,-.73,.25],'fabric');
@@ -236,6 +243,57 @@ function forearm({tube, pad, box}) {
   pad([0,-4.38,-4.62],[1.18,1.18,1.18],rubber);
 }
 
+function reflexSight() {
+  const { add, box, tube, bake } = parts();
+  // Chamfered, open window. Coordinates here are relative to the optical axis.
+  function outline(r) {
+    const x = r * 1.15;
+    return new T.Shape([
+      [-x,-r*.59],[-x,r*.42],[-x*.72,r*.87],[-x*.43,r],
+      [x*.43,r],[x*.72,r*.87],[x,r*.42],[x,-r*.59],
+      [x*.75,-r*.91],[-x*.75,-r*.91]
+    ].map(([x,y])=>new T.Vector2(x,y)));
+  }
+  function bezel(outer,inner,z,depth,color,bevel=.04) {
+    const shape=outline(outer);
+    shape.holes.push(outline(inner));
+    const g=new T.ExtrudeGeometry(shape,{
+      depth, bevelEnabled:!!bevel, bevelSegments:1, bevelSize:bevel, bevelThickness:bevel
+    });
+    add(g.translate(0,0,z),color);
+  }
+  bezel(4.45,3.96,-2.65,3.6,graphite,.10);
+  bezel(4.50,4.19,-2.2,.33,teal);
+  bezel(4.46,3.85,.98,.46,ink);
+  bezel(4.18,3.96,1.46,.06,graphite,.02);
+  bezel(3.92,3.83,.16,.045,teal,.01);
+  // The base clamps onto the side of the receiver behind the feed.
+  box([0,-4.66,0],[8.6,1.73,6.35],graphite,.26);
+  box([0,-5.67,0],[7.72,.62,6.17],ink,.1);
+  box([0,-6.12,0],[6.52,.32,6.02],teal,.06);
+  box([0,-7.36,0],[4.5,2.47,5.9],rubber,.23);
+  box([0,-8.55,0],[5.25,.65,6.15],graphite,.14);
+  box([0,-4.7,3.18],[4.87,1.16,.21],ink,.08);
+  box([0,-4.72,3.31],[1.72,.16,.07],aqua,.02,undefined,'lit');
+  for (const side of [-1,1]) {
+    const x=side*3.43;
+    tube([x,-4.65,3.14],[x,-4.65,3.33],.47,.41,steel);
+    tube([x,-4.65,3.32],[x,-4.65,3.36],.24,.24,ink,'fabric',6);
+    box([side*4.77,-.27,1.52],[.13,.6,.04],aqua,.01,undefined,'lit');
+    for (let i=0;i<3;i++)
+      box([side*(1.36+.34*i),-4.7,3.31],[.16,.39,.045],steel,.01,[0,0,-.28]);
+  }
+  const sight=bake();
+  const lens=new T.Mesh(new T.ShapeGeometry(outline(4)),new T.MeshBasicMaterial({
+    color:0x4adaff,transparent:true,opacity:.065,depthWrite:false,side:T.DoubleSide
+  }));
+  lens.name='Reflex lens';
+  sight.add(lens);
+  sight.rotation.z=cant;
+  sight.position.set(-Math.sin(cant)*sightHeight, Math.cos(cant)*sightHeight, sightZ);
+  return sight;
+}
+
 export function createMarker() {
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(48, 1, 1, 200);
@@ -252,36 +310,45 @@ export function createMarker() {
   barrel(marker);
   receiver(marker);
   hopper(marker);
+  glove(marker);
   forearm(sleeve);
   const model = marker.bake(), arm = sleeve.bake();
-  model.add(arm);
+  const elbowPivot = new T.Group();
+  elbowPivot.position.copy(wrist);
+  arm.position.copy(wrist).negate();
+  elbowPivot.add(arm);
+  model.add(elbowPivot,reflexSight());
   scene.add(model);
 
-  let stride = 0, run = 0, walk = 0, aim = 0;
+  let stride = 0, run = 0, walk = 0;
   // Movement inputs and recoil range from 0 to 1. Reload is normalized progress.
-  function update(dt, {time=0, speed=0, sprint=0, zoom=0, recoil=0, reload=0, aspect=1}) {
+  function update(dt, {time=0, speed=0, sprint=0, aim=0, recoil=0, reload=0, aspect=1}) {
     if (camera.aspect !== aspect) {
       camera.aspect = aspect;
       camera.updateProjectionMatrix();
     }
-    aim = T.MathUtils.damp(aim, Number(zoom), 20, dt);
-    run = T.MathUtils.damp(run, sprint * speed * (1-zoom), 16, dt);
-    walk = T.MathUtils.damp(walk, speed * (1-.6*aim), 20, dt);
+    run = T.MathUtils.damp(run, sprint * speed * (1-aim), 16, dt);
+    walk = T.MathUtils.damp(walk, speed, 20, dt);
     stride = (stride + dt * (10 + 4*run) * speed) % (Math.PI * 2);
     const bob = Math.sin(stride)*walk;
     const dip = Math.cos(stride*2)*walk;
     const lift = Math.sin(reload*Math.PI);
     const scale = Math.min(1, aspect / 1.5);
     const portrait = Math.max(0, 1 - aspect);
+    const hip=1-aim;
+    // At full aim the lens centre is on the -Z camera ray. Allow only axial
+    // recoil so the reticle stays aligned with the shot even while walking.
     model.position.set(
-      (24 - 9*aim)*scale + bob*.85 - 2*lift,
-      -19.2 + Math.sin(time*1.7)*.15 + .58*dip - 4*run - 7*lift + recoil*.64 - 20*portrait - 4*aim,
-      -77 + 2*recoil + 2*run - 29*portrait
+      hip*(24*scale + bob*.85 - 2*lift),
+      hip*(-19.2 + Math.sin(time*1.7)*.15 + .58*dip - 4*run - 7*lift + recoil*.64 - 20*portrait) - aim*sightHeight,
+      hip*(-77 + 2*recoil + 2*run - 29*portrait) + aim*(-sightZ-35+1.3*recoil)
     );
-    model.rotation.set(.234 + .046*recoil - .13*run + .064*aim,
-      (.334-.112*aim)*scale + .25*run, -.14 + bob*.03 - .19*run + .78*lift, 'YXZ');
-    arm.position.y = -11*lift;
-    arm.position.z = 4*lift;
+    model.rotation.set(hip*(.234 + .046*recoil - .13*run),
+      hip*(.334*scale + .25*run), hip*(-.14 + bob*.03 - .19*run + .78*lift) - aim*cant, 'YXZ');
+    // Rotate around the wrist to keep the supporting elbow below the sight.
+    elbowPivot.rotation.z = (cant+.52)*aim;
+    elbowPivot.position.y = wrist.y - 11*lift;
+    elbowPivot.position.z = wrist.z + 4*lift;
   }
   return {scene, camera, update};
 }

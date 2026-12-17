@@ -208,7 +208,7 @@ $('#profile').onclick=()=>{
 }
 export const stat=(n,label)=>'<div><strong>'+n+'</strong><span>'+label+'</span></div>'
 export function howTo(onBack=closeDialog) {
-  const keys=[['W A S D','Beveg deg'],['Mus','Sikt'],['Venstreklikk','Skyt'],['Høyreklikk','Zoom'],['Shift','Løp'],['R','Lad om'],['Enter','Svar'],['Esc','Pause']]
+  const keys=[['W A S D','Beveg deg'],['Mus','Se deg rundt'],['Venstreklikk','Skyt'],['Høyreklikk','Hold for å sikte'],['Shift','Løp'],['R','Lad om'],['Enter','Svar'],['Esc','Pause']]
   showDialog('Slik spiller du','<p>Du spiller på blått lag med tre boter. Treff de oransje motspillerne. Ett treff er nok!</p>'+
     '<div class="rules"><div>'+ic('RotateCcw')+'<span><b>10 skudd i magasinet</b>Løs én oppgave for å lade om. Ved tomt magasin vises oppgaven automatisk.</span></div>'+
     '<div>'+ic('Target')+'<span><b>Når du blir truffet</b>Svar riktig på fem oppgaver. Så venter du fire sekunder i kø før du er tilbake.</span></div></div>'+

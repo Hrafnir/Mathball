@@ -163,6 +163,7 @@ kbd{display:inline-block;font:bold 14px 'Barlow';text-align:center;background:#1
 #zone-label{top:calc(2.6% + 4.7em);color:var(--yellow)}
 #guide{bottom:4%;color:#fff;font-size:.94em}
 #status{top:61%;font-size:1.15em;color:var(--yellow)}
+.reticle.sighted ~ #status{top:72%}
 #feed{display:grid;gap:.3em;position:absolute;top:3.1%;left:2.2%}
 #feed div{display:flex;align-items:center;gap:.6em;background:#07112bc9;padding:.26em .76em;border-radius:5px;width:fit-content}
 #feed svg{width:1em}
@@ -187,6 +188,9 @@ kbd{display:inline-block;font:bold 14px 'Barlow';text-align:center;background:#1
 .reticle::before,.reticle::after{content:"";position:absolute;background:white;border-radius:3px}
 .reticle::before{top:1px;left:-10px;width:8px;height:2px;box-shadow:16px 0 white}
 .reticle::after{left:1px;top:-10px;width:2px;height:8px;box-shadow:0 16px white}
+.reticle.sighted{width:5px;height:5px;background:#ff2035;box-shadow:0 0 0 1px #ffb4a6,0 0 7px #ff1800;filter:drop-shadow(0 0 1px #270515)}
+.reticle.sighted::before{inset:1px;background:#fff4c8;width:auto;height:auto;box-shadow:none}
+.reticle.sighted::after{inset:-12px;width:auto;height:auto;background:none;box-shadow:none;border:2px solid #ff2938;border-radius:50%;mask-image:conic-gradient(transparent 9deg,black 9deg 81deg,transparent 81deg 99deg,black 99deg 171deg,transparent 171deg 189deg,black 189deg 261deg,transparent 261deg 279deg,black 279deg 351deg,transparent 351deg)}
 #hit-marker{color:var(--yellow);font-size:56px;line-height:1}
 #queue{bottom:18%;padding:.7em 2em;display:grid;gap:.4em;border-bottom:3px solid var(--yellow)}
 #queue strong{color:var(--yellow)}

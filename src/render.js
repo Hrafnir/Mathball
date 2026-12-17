@@ -5,6 +5,8 @@ import { createMarker } from './marker.js'
 import { EYE } from './match.js'
 
 const colors={blue:0x05cfff,orange:0xff5421}
+const hipFov=70, sightFov=60
+const hipTangent=Math.tan(T.MathUtils.degToRad(hipFov/2))
 const up=new T.Vector3(0,0,1)
 const normal=new T.Vector3()
 function release(scene) {
@@ -59,7 +61,7 @@ export class View {
     r.autoClear=false
     r.shadowMap.enabled=true
     r.shadowMap.type=T.PCFShadowMap
-    this.camera=new T.PerspectiveCamera(70,1,.045,180)
+    this.camera=new T.PerspectiveCamera(hipFov,1,.045,180)
     this.marker=createMarker()
     this.actors=new T.Group()
     this.models=Array.from({length:7},(_,i)=>{
@@ -106,8 +108,13 @@ export class View {
     for(const pool of [this.dots,this.spheres,this.marks]) for(const list of Object.values(pool))
       for(const m of list)m.visible=false
     this.scene.add(this.actors)
-    this.zoom=0
+    this.resetAim()
     this.resize(quality)
+  }
+  resetAim(){
+    this.raise=0
+    this.aim=0
+    this.lookScale=1
   }
   resize(quality) {
     const cap=quality==='low' ? .8:quality==='high'?1.8:1.25
@@ -144,11 +151,17 @@ export class View {
   draw(match,dt,input) {
     const {me,time,balls,fighters}=match
     const camera=this.camera
-    this.zoom=T.MathUtils.damp(this.zoom,Number(input.zoom),17,dt)
-    camera.fov=70-this.zoom*25+(input.sprint&&!input.zoom?me.speed*4:0)
+    // One transition controls the model, field of view, reticle and mouse.
+    const aiming=me.alive && input.aim && me.reload<=0
+    this.raise=T.MathUtils.clamp(this.raise+dt*(aiming?1/.19:-1/.15),0,1)
+    const aim=this.aim=T.MathUtils.smoothstep(this.raise,0,1)
+    const hip=1-aim
+    const fov=T.MathUtils.lerp(hipFov,sightFov,aim)
+    this.lookScale=Math.tan(T.MathUtils.degToRad(fov/2))/hipTangent
+    camera.fov=fov+(input.sprint && !input.aim?me.speed*4*hip:0)
     camera.updateProjectionMatrix()
-    camera.position.set(me.x,EYE+.026*me.speed*Math.sin(time*13),me.z)
-    camera.rotation.set(me.pitch+.008*me.recoil,me.yaw,0,'YXZ')
+    camera.position.set(me.x,EYE+hip*.026*me.speed*Math.sin(time*13),me.z)
+    camera.rotation.set(me.pitch+hip*.008*me.recoil,me.yaw,0,'YXZ')
     if (!me.alive) {
       camera.position.set(me.x,Math.min(8,EYE+3+(4-me.respawn)*.55),me.z)
       camera.lookAt(0,0,0)
@@ -179,7 +192,7 @@ export class View {
         const m=list[idx++]
         m.visible=true
         m.position.set(b.x,b.y,b.z)
-        if (b.owner===me) {
+        if (b.owner===me && !b.aimed) {
           const amount=Math.max(0,1-b.age*6)
           m.position.x+=.21*Math.cos(me.yaw)*amount
           m.position.y-=.19*amount
@@ -187,6 +200,8 @@ export class View {
         }
         m.quaternion.setFromUnitVectors(up,normal.set(b.dir.x,b.dir.y,b.dir.z))
         m.scale.set(.84,.84,2.6)
+        // Don't fill the lens with the player's own paintball on launch.
+        if (b.aimed) m.scale.multiplyScalar(T.MathUtils.smoothstep(b.age,.03,.14))
       }
       while(idx<list.length)list[idx++].visible=false
     }
@@ -195,7 +210,7 @@ export class View {
     r.clear()
     r.render(this.scene,camera)
     if (me.alive) {
-      this.marker.update(dt,{time,speed:me.speed,sprint:input.sprint,zoom:input.zoom,recoil:me.recoil,reload:me.reload/.45,aspect:camera.aspect})
+      this.marker.update(dt,{time,speed:me.speed,sprint:input.sprint,aim,recoil:me.recoil,reload:me.reload/.45,aspect:camera.aspect})
       r.clearDepth()
       r.render(this.marker.scene,this.marker.camera)
     }
