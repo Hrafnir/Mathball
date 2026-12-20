@@ -5,6 +5,7 @@ dialog.mp-entry, dialog.mp-room {
 }
 dialog.mp-room { width:min(94vw,650px) }
 :is(.mp-entry,.mp-room) .dialog-head { margin-bottom:17px }
+:is(.mp-entry,.mp-room) #close { width:44px; height:44px }
 :is(.mp-entry,.mp-room) p:empty { display:none }
 :is(.mp-entry,.mp-room) .confirm { margin-top:14px }
 .mp-row,.mp-invite,.mp-option {
@@ -22,8 +23,8 @@ dialog.mp-room { width:min(94vw,650px) }
   border-radius:8px;
   background:#06132d9c;
 }
-.mp-preview img { width:31%; min-height:76px; object-fit:cover; clip-path:polygon(0 0,100% 0,90% 100%,0 100%) }
-.mp-preview div { align-self:center; padding:8px 8px 8px 0 }
+.mp-preview img { width:31%; flex-shrink:0; min-height:76px; object-fit:cover; clip-path:polygon(0 0,100% 0,90% 100%,0 100%) }
+.mp-preview div { min-width:0; align-self:center; padding:8px 8px 8px 0; text-wrap:pretty }
 .mp-preview strong { font:italic 800 24px/1.05 var(--sport); letter-spacing:.025em; text-transform:uppercase }
 .mp-preview span { display:block; font-size:15px; line-height:1.3; color:var(--muted) }
 .mp-preview span:first-of-type { margin-top:3px; color:#fff; font-weight:700 }
@@ -127,7 +128,7 @@ dialog.mp-room { width:min(94vw,650px) }
 .mp-offline small { background:#253458; color:var(--muted) }
 #room-fill { font-size:15px; color:var(--muted) }
 #room-status { text-align:center; margin:12px 0 0; color:#d7e7ff }
-#leave-room { min-height:32px; margin-top:12px }
+#leave-room { min-height:44px; margin-top:6px }
 
 @media(max-width:540px) {
   .mp-preview { gap:9px }

@@ -1,13 +1,15 @@
 import { $, audio, settings, save, ic, showDialog, closeDialog, howTo, showSettings, stat, dialog, fullscreen } from './ui.js'
 import { Match, MAGAZINE } from './match.js'
 import { arenas } from './arenas.js'
-import { hint } from './practice.js'
+import { hint, formatQuestion } from './practice.js'
 import { Connection, savedSeat } from './online.js'
 import { showMultiplayer, showRoom } from './lobby.js'
 
+import { createTouchControls, addNumberPad } from './touch.js'
+
 const home=$('#home'), game=$('#game'), canvas=$('#screen')
 const keys=new Set()
-const input={x:0,y:0,turn:0,tilt:0,sprint:false,aim:false,fire:false}
+const input={x:0,y:0,turn:0,tilt:0,sprint:false,aim:false,fire:false,crouch:false,lean:0}
 const reticle=$('.reticle')
 const gauge=$('#gauge')
 gauge.innerHTML='<i></i>'.repeat(MAGAZINE)
@@ -17,7 +19,34 @@ const online=()=>match!=null && match===connection?.round
 let raf,elapsed=0,last=0,shownPhase='',messageUntil=-1,feed=[]
 const active=()=>match && !loading && !paused && ['playing','queue'].includes(match.phase)
 
+const running=()=>active() || (match && !loading && !paused && match.quiz?.reason==='reload')
+const ready=()=>active() && match.phase==='playing'
+const touch=createTouchControls(game,{
+  ready, toggle, reload,
+  fire(pressed){trigger=pressed;tap||=pressed},
+  look(dx,dy){
+    const scale=3.65/Math.min(innerWidth,innerHeight)*settings.sensitivity/100*view.lookScale
+    match.aim(-dx*scale,-dy*scale)
+  }
+})
+function toggle(action){
+  if(!ready())return
+  if(action==='sprint'){
+    input.aim=input.crouch=false
+    touch.lean=0
+  }else{
+    input[action]=!input[action]
+    if(input[action])touch.sprint=false
+  }
+}
+function reload(){
+  if(!ready())return
+  match.reload(input.crouch)
+  syncPhase()
+}
 function clearInput(){
+  touch.reset()
+  input.x=input.y=input.turn=input.tilt=input.lean=0
   keys.clear()
   trigger=tap=drag=input.sprint=input.aim=input.fire=false
   view?.resetAim()
@@ -30,6 +59,7 @@ function unlock() {
 }
 function lock(){
   canvas.focus({preventScroll:true})
+  if(touch.enabled)return
   try {
     if(!canvas.requestPointerLock)denied=true
     else canvas.requestPointerLock()?.catch(()=>{denied=true})
@@ -45,16 +75,15 @@ document.addEventListener('pointerlockchange',()=>{
 })
 canvas.oncontextmenu=e=>e.preventDefault()
 canvas.onmousedown=e=>{
-  if(!active() || match.phase!=='playing')return
-  if(e.button===2)input.aim=true
-  if(!locked && !denied){lock(); return}
+  if(!ready()||e.sourceCapabilities?.firesTouchEvents)return
+  if(e.button===2)toggle('aim')
+  if(!locked && !denied && !touch.enabled){lock(); return}
   if(e.button===0)trigger=tap=true
   drag=true
 }
 window.addEventListener('mouseup',e=>{
   if(e.button===0)trigger=false
-  if(e.button===2)input.aim=false
-  drag=trigger||input.aim
+  drag=!!(e.buttons&3)
 })
 window.addEventListener('mousemove',e=>{
   if (!active() || (!locked && !drag && !(denied && e.target===canvas)))return
@@ -66,22 +95,27 @@ window.addEventListener('keydown',e=>{
   if(['Space','ArrowDown','ArrowLeft','ArrowRight','ArrowUp'].includes(e.code))e.preventDefault()
   if(e.repeat)return
   if(e.code==='KeyP'||e.code==='Escape') {e.preventDefault();pause();return}
-  if(e.code==='KeyR') { match.reload(); syncPhase(); return }
-  if(e.code==='KeyF'){ fullscreen();return }
+  if(e.code==='KeyR'){reload();return}
+  if(e.code==='KeyG'){fullscreen();return}
+  if(e.code==='KeyF'){toggle('aim');return}
+  if(e.code==='KeyC'){toggle('crouch');return}
+  if(e.code==='KeyQ'||e.code==='KeyE')touch.lean=0
   if(e.code==='Space')tap=true
   keys.add(e.code)
 })
 window.addEventListener('keyup',e=>keys.delete(e.code))
-window.addEventListener('blur',()=>{if(active())pause()})
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&active()) pause()})
+window.addEventListener('blur',()=>{if(running())pause()})
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&running()) pause()})
 window.addEventListener('resize',()=>{if(view&&match)view.resize(settings.quality)})
 function poll() {
   const down=k=>Number(keys.has(k))
-  input.x=down('KeyD')-down('KeyA')
-  input.y=down('KeyW')-down('KeyS')
-  input.turn=(down('ArrowLeft')-down('ArrowRight'))*view.lookScale
-  input.tilt=(down('ArrowUp')-down('ArrowDown'))*view.lookScale
-  input.sprint=!!(down('ShiftLeft')||down('ShiftRight'))
+  input.x=down('KeyD')-down('KeyA') || touch.x
+  input.y=down('KeyW')-down('KeyS') || touch.y
+  input.lean=down('KeyE')-down('KeyQ') || touch.lean
+  const turnRate=input.aim ? .32 : 1
+  input.turn=(down('ArrowLeft')-down('ArrowRight'))*view.lookScale*turnRate
+  input.tilt=(down('ArrowUp')-down('ArrowDown'))*view.lookScale*turnRate
+  input.sprint=!(input.aim||input.crouch||input.lean) && !!(down('ShiftLeft')||down('ShiftRight')||touch.sprint)
   input.fire=trigger||keys.has('Space')||tap
 }
 
@@ -112,11 +146,16 @@ function hud(){
     gauge.parentElement.classList.toggle('low',me.ammo<=3)
   }
   $('#hit-marker').hidden=messageUntil-time<.88
-  text('status',phase!=='playing'?'':time<messageUntil?'Treff!':me.shield>0?'Beskyttet · '+Math.ceil(me.shield)+' s':
-    me.ammo<=2?'Lad om med R':me.reload>0?'Lader om …':'')
+  const empty=!me.ammo
+  touch.update(input,phase==='playing',empty)
+  const reloadHint=touch.enabled?'Trykk på «Lad om»':'Trykk R for å lade om'
+  text('status',phase!=='playing'?'':time<messageUntil?'Treff!':empty?'Tomt magasin · '+reloadHint:
+    me.shield>0?'Beskyttet · '+Math.ceil(me.shield)+' s':me.ammo<=2?reloadHint:me.reload>0?'Lader om …':'')
+  text('stance',phase==='playing'?[me.crouch?'På huk':'',me.lean<-.1?'Lener venstre':me.lean>.1?'Lener høyre':''].filter(Boolean).join(' · '):'')
   const menu=online()?'Kampmeny':'Pause'
-  text('guide',!locked?(denied?'Mus eller piltaster  Sikt     •     P  '+menu:'Klikk for musestyring · P  '+menu):
-    time<8?'WASD  Gå     •     Venstreklikk  Skyt     •     R  Lad om     •     Esc  '+menu:'')
+  text('guide',phase!=='playing'?'':touch.enabled?(time<6?'Dra for å se deg rundt':''):
+    !locked&&!denied?'Klikk for musestyring · P  '+menu:
+    time<10?'F  Sikt    •    Q / E  Len    •    C  Huk    •    R  Lad om    •    Esc  '+menu:'')
   $('#pause').hidden=locked
   const oldCount=feed.length
   feed=feed.filter(item=>time<item.end)
@@ -159,17 +198,23 @@ function quiz(){
   const {done,need,reason,question,mistakes}=match.quiz
   shownQuestion=match.quiz.id
   const hit=reason==='hit'
-  const intro=hit?'Svar riktig på fem oppgaver for å komme i kø.':online()?'Svar riktig for å lade om. Du kan fortsatt bli truffet.':'Svar riktig for å fylle magasinet med 10 skudd.'
+  const intro=hit?'Svar riktig på fem oppgaver for å komme i kø.':'Svar riktig for å lade om. Du kan fortsatt bli truffet.'
+  const prompt=formatQuestion(question)
   const progress=hit?'<div id="steps">'+Array.from({length:need},(_,i)=>'<i class="'+(i<done?'filled':'')+'"></i>').join('')+'</div>':''
   const title=hit?'Du ble truffet!':'Lad om'
   showDialog(title,'<p>'+intro+'</p>'+progress+
     '<div class="quiz-count">'+(hit?'Oppgave '+(done+1)+' av 5':match.me.ammo+' av 10 skudd igjen')+'</div>'+
-    '<form id="answer-form"><div class="sum"><label for="answer">'+question.a+' '+question.op+' '+question.b+' =</label>'+
+    '<form id="answer-form"><div class="sum'+(prompt.length>10?' long':'')+'"><label for="answer"></label>'+
     '<input id="answer" type="text" autocomplete="off" inputmode="numeric" maxlength="3" placeholder="?" required aria-label="Ditt svar"></div>'+
     '<p id="feedback" role="status">'+(mistakes?'Prøv igjen. '+hint(question):'')+'</p>'+
     '<button type="submit" class="confirm">Svar '+ic('ArrowRight')+'</button></form>'+
     '<button class="sub-link" id="math-pause">'+ic('Pause')+' Pause</button>',pause,'quiz '+(hit?'eliminated':''))
   const field=$('#answer')
+  $('.sum label').textContent=prompt
+  if(touch.enabled){
+    dialog.classList.add('with-pad')
+    addNumberPad(field)
+  }
   field.oninput=()=>{field.value=field.value.replace(/[^0-9]/g,'')}
   field.focus()
   if(online()) $('#math-pause').textContent='Kampmeny'
@@ -178,13 +223,17 @@ function quiz(){
     e.preventDefault()
     if(!field.value || paused || match.phase!=='math')return
     if(online()){
-      if(!field.readOnly && match.answer(Number(field.value)))field.readOnly=true
+      if(!field.dataset.pending && match.answer(Number(field.value))){
+        field.dataset.pending='1'
+        field.readOnly=true
+      }
       return
     }
     if(!match.answer(Number(field.value))){
       audio.play('wrong')
       text('feedback','Prøv igjen. '+hint(question))
-      field.select()
+      if(touch.enabled)field.value=''
+      else field.select()
       field.focus()
       field.animate([{transform:'translateX(-5px)'},{transform:'translateX(5px)'},{transform:'none'}],{duration:160})
       return
@@ -192,7 +241,7 @@ function quiz(){
     audio.play('correct')
     if(match.phase==='math') {quiz();return}
     if(!hit)audio.play('reload')
-    closeDialog(); syncPhase(); lock(); run()
+    syncPhase()
   }
 }
 function syncPhase(){
@@ -204,14 +253,16 @@ function syncPhase(){
   $('#hud').classList.toggle('watching',queue)
   if(shownPhase==='math'){
     unlock()
-    cancelAnimationFrame(raf)
+    input.crouch=match.quiz.reason==='reload' && match.me.crouch
+    if(match.quiz.reason==='hit')cancelAnimationFrame(raf)
     quiz()
   } else if(shownPhase==='ended'){
     cancelAnimationFrame(raf)
     paused=false
     unlock()
     results()
-  } else if(previous==='math' && online()){
+  } else if(previous==='math'){
+    hud()
     closeDialog()
     lock()
     run()
@@ -229,7 +280,13 @@ $('#pause').onclick=pause
 function resume(){
   paused=false
   view.resize(settings.quality)
-  if(match.phase==='math'){shownPhase='math';quiz();return}
+  if(match.phase==='math'){
+    shownPhase='math'
+    input.crouch=match.quiz.reason==='reload' && match.me.crouch
+    quiz()
+    if(running())run()
+    return
+  }
   closeDialog()
   shownPhase=''
   syncPhase()
@@ -260,7 +317,7 @@ function results(){
     settings.won+=Number(win);settings.hits+=stats.hits;settings.answered+=stats.correct
     save()
   }
-  const labels={'×':'Ganging','+':'Addisjon','−':'Subtraksjon'}
+  const labels={'×':'Multiplikasjon','+':'Addisjon','−':'Subtraksjon','÷':'Divisjon','brøk':'Brøk','algebra':'Algebra'}
   const summary=Object.entries(stats.byOp).map(([op,o])=>'<p class="result-type"><b>'+labels[op]+'</b>'+o.correct+' riktige · '+o.wrong+' feil</p>').join('')
   showDialog(match.abandoned?'Kampen ble avbrutt':win?'Seier!':score.blue===score.orange?'Uavgjort':other==='orange'?'Oransje vant':'Blått lag vant',
     (match.abandoned?'<p>Det er ikke spillere igjen på begge lag.</p>':'')+
@@ -283,22 +340,22 @@ function toMenu(){
   if(location.hash.startsWith('#rom='))history.replaceState(null,'',location.pathname)
 }
 function frame(now){
-  if(!active())return
+  if(!running())return
   const dt=Math.min(.1,(now-last)/1000)
   last=now
   poll()
   elapsed+=dt
   const tick=1/60
-  while(elapsed>=tick && active()){
+  while(elapsed>=tick && running()){
     match.step(tick,input)
     tap=false
     elapsed-=tick
   }
   eventEffects()
-  if(match.phase!=='math')view.draw(match,dt,input)
+  if(running())view.draw(match,dt,input)
   syncPhase()
   hud()
-  if(active())raf=requestAnimationFrame(frame)
+  if(running())raf=requestAnimationFrame(frame)
 }
 function run(){
   cancelAnimationFrame(raf)
@@ -323,6 +380,7 @@ async function start(round=null){
     if(token!==roundToken)return
     view??=new View(canvas)
     match=round??new Match(arenas[settings.map],settings)
+    input.crouch=!!match.me.crouch
     feed=[];renderFeed()
     shownPhase='';shownQuestion=null;messageUntil=-1
     $('.team-box strong').textContent=match.me.team==='blue'?'Blått lag':'Oransje lag'
@@ -335,7 +393,7 @@ async function start(round=null){
     game.classList.remove('loading')
     hud()
     syncPhase()
-    if(active())run()
+    if(running())run()
   } catch(err){
     console.error(err)
     toMenu()
@@ -385,8 +443,9 @@ function connect(request) {
         audio.play('correct')
         if(match.quiz.reason==='reload')audio.play('reload')
       } else if (field){
-        field.readOnly=false
-        field.select()
+        delete field.dataset.pending
+        if(touch.enabled)field.value=''
+        else{field.readOnly=false;field.select()}
         field.focus()
         if(!packet.retry){
           audio.play('wrong')
@@ -421,8 +480,8 @@ function multiplayer(code='',error=''){
   showMultiplayer({
     code,error,onClose:toMenu,
     onCreate(name,bots) {
-      const {map,mode,minutes,target,difficulty,tables,addition,subtraction}=settings
-      connect({type:'create',name,settings:{map,mode,minutes,target,difficulty,tables,addition,subtraction,bots}})
+      const {map,mode,minutes,target,difficulty,tables,addition,subtraction,division,fractions,algebra}=settings
+      connect({type:'create',name,settings:{map,mode,minutes,target,difficulty,tables,addition,subtraction,division,fractions,algebra,bots}})
     },
     onJoin:(name,code)=>connect({type:'join',name,code})
   })

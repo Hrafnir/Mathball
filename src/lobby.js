@@ -1,4 +1,4 @@
-import { $, dialog, showDialog, closeDialog, ic, settings, save } from './ui.js'
+import { $, dialog, showDialog, closeDialog, ic, settings, save, mathSummary } from './ui.js'
 import { arenas } from './arenas.js'
 import createElement from 'lucide/dist/esm/createElement.mjs'
 import Copy from 'lucide/dist/esm/icons/copy.mjs'
@@ -13,19 +13,12 @@ const preview = `<div class="mp-preview">
 function showPreview(options) {
   const arena = arenas[options.map] ?? arenas[0]
   const [mode, math] = dialog.querySelectorAll('.mp-preview span')
-  const tables = options.tables || []
-  const topics = []
-  if (tables.length) {
-    topics.push(tables.length === 10 ? '3–12-gangen' : tables.length === 1 ? tables[0] + '-gangen' : 'Ganging')
-  }
-  if (options.addition) topics.push('Pluss')
-  if (options.subtraction) topics.push('Minus')
   const image = $('.mp-preview img')
   const src = './' + arena.id + '.jpg'
   if (image.getAttribute('src') !== src) image.src = src
   $('.mp-preview strong').textContent = arena.name
   mode.textContent = options.mode === 'time' ? 'Lagkamp · ' + options.minutes + ' min' : 'Sonekamp · ' + options.target + ' p'
-  math.textContent = topics.join(' · ')
+  math.textContent = mathSummary(options)
 }
 
 export function showMultiplayer({ code = '', onCreate, onJoin, onClose = closeDialog, error = '' }) {

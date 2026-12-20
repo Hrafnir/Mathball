@@ -66,6 +66,28 @@
         <div id="hit-marker">×</div>
         <div id="status"></div>
         <div id="guide"></div>
+        <div id="stance"></div>
+        <div id="touch" hidden>
+          <div id="stick" data-action="stick" role="group" aria-label="Styrespak">
+            <svg viewBox="0 0 100 100"><path d="M45 10l5-5 5 5 M45 90l5 5 5-5 M10 45l-5 5 5 5 M90 45l5 5-5 5"/></svg>
+            <i></i>
+          </div>
+          <button data-action="left" aria-label="Len til venstre" aria-pressed="false">
+            <svg viewBox="0 0 28 28"><circle cx="11" cy="6" r="3"/><path d="m10 22 2-8q1-5 6-2l6 4-1 6 M6 9l-4 4 4 4 M2 13h6"/></svg>Len V
+          </button>
+          <button data-action="right" aria-label="Len til høyre" aria-pressed="false">
+            <svg viewBox="0 0 28 28"><circle cx="11" cy="6" r="3"/><path d="m10 22 2-8q1-5 6-2l6 4-1 6 M6 9l-4 4 4 4 M2 13h6"/></svg>Len H
+          </button>
+          <button data-action="sprint" aria-pressed="false">
+            <svg viewBox="0 0 28 28"><circle cx="19" cy="5" r="2.6"/><path d="M5 13l5-5 6 2-5 7 6 2v6 M12 17l-5 5H2 M16 10l4 5 5-3"/></svg>Løp
+          </button>
+          <button data-action="fire"><i data-lucide="target"></i>Skyt</button>
+          <button data-action="aim" aria-pressed="false"><i data-lucide="crosshair"></i>Sikt</button>
+          <button data-action="reload"><i data-lucide="rotate-ccw"></i>Lad om</button>
+          <button data-action="crouch" aria-label="Sitt på huk" aria-pressed="false">
+            <svg viewBox="0 0 28 28"><circle cx="17" cy="6" r="3"/><path d="m16 10-6 2-4 7 9 5H6 M6 19l12-3 3 8h3 M16 10l4 3h5"/></svg>Huk
+          </button>
+        </div>
         <section class="team-box"><img src="./mask.svg" alt=""><div><strong>Blått lag</strong><span id="hit-count"></span></div></section>
         <section class="ammo-box"><div><strong id="bullets">10</strong><span> / 10</span></div><div id="gauge"></div><span><kbd>R</kbd> Lad om</span></section>
         <section id="queue" hidden><b>Tilbake i kampen om</b><strong id="countdown"></strong></section>

@@ -67,12 +67,19 @@ test('Independent reloads freeze only the students answering and hide solutions 
   assert.equal(a.fighter.ammo, MAGAZINE - 1)
 })
 
-test('Empty magazines automatically require math even without more input packets', () => {
+test('Empty magazines never trigger a reload until the player asks', () => {
   const game = match()
   const a = game.players.get(1)
   frames(game, 120, new Map([[1, { fire: true }]]))
   frames(game, 60)
   assert.equal(a.stats.shots, 10)
+  assert.equal(a.phase, 'playing')
+  assert.equal(a.quiz, null)
+  const z = a.fighter.z
+  frames(game, 40, new Map([[1, { y: 1, fire: true }]]))
+  assert.ok(a.fighter.z < z)
+  assert.equal(a.stats.shots, 10)
+  assert.equal(game.reload(1), true)
   assert.equal(a.quiz.reason, 'reload')
   assert.equal(a.fighter.ammo, 0)
   assert.equal(game.answer(1, a.quiz.question.answer), true)

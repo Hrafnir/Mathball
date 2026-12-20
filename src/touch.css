@@ -1,0 +1,101 @@
+/* The game reserves direct manipulation for the player's fingers. Menus scroll normally. */
+button {touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+body {-webkit-user-select:none;overscroll-behavior:none}
+#game, #game * {touch-action:none;-webkit-touch-callout:none}
+#game.touch {
+  --pad-x:max(22px,env(safe-area-inset-left),env(safe-area-inset-right));
+  --pad-y:max(24px,env(safe-area-inset-bottom));
+  --unit:clamp(58px,9.4vmin,82px);
+  --top:max(16px,env(safe-area-inset-top));
+}
+#touch {position:absolute;inset:0;color:white;pointer-events:none}
+#touch button,#stick {
+  pointer-events:auto;position:absolute;display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(150deg,#122b58d9,#050e26d4);
+  border:2px solid #daf2ffba;border-radius:50%;box-shadow:0 3px 6px #02103057,inset 0 0 0 3px #295a862e;
+  width:var(--unit);height:var(--unit);font:700 calc(.195 * var(--unit))/1 var(--sport);
+  text-transform:uppercase;letter-spacing:.045em;flex-direction:column;gap:.2em;
+}
+#touch button svg {width:2.05em;height:2.05em;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+#touch button>* {pointer-events:none}
+#touch [aria-pressed=true] {color:#061635;background:var(--cyan);border-color:#c9fbff;box-shadow:0 0 12px #1ee7ff7a}
+#touch [data-action=left] {left:calc(var(--pad-x) + var(--unit)*.1);bottom:calc(var(--pad-y) + var(--unit)*2.44)}
+#touch [data-action=right] {left:calc(var(--pad-x) + var(--unit)*1.25);bottom:calc(var(--pad-y) + var(--unit)*2.44)}
+#touch [data-action=right] svg {transform:scaleX(-1)}
+#touch [data-action=sprint] {left:calc(var(--pad-x) + var(--unit)*2.47);bottom:calc(var(--pad-y) + var(--unit)*1.4)}
+#stick {
+  bottom:var(--pad-y);left:var(--pad-x);width:calc(var(--unit)*2.26);height:calc(var(--unit)*2.26);
+  background:radial-gradient(#1019437d 43%,#0d1d4280 44%,#0d1d4294 48%,#071b3266 49%);border-color:#ffffff9c;
+}
+#stick svg {position:absolute;width:100%;height:100%;fill:none;stroke:white;stroke-width:2.25;stroke-opacity:.85;stroke-linecap:round;stroke-linejoin:round}
+#stick i {width:42%;height:42%;border:2px solid #fff;border-radius:50%;background:linear-gradient(140deg,#c9f8ffbd,#34b9fda3);box-shadow:0 3px 8px #03132e82}
+#touch [data-action=fire] {
+  right:calc(var(--pad-x) + var(--unit)*.25);bottom:calc(var(--pad-y) + var(--unit)*.46);
+  width:calc(var(--unit)*1.46);height:calc(var(--unit)*1.46);font-size:calc(.27*var(--unit));font-weight:800;font-style:italic;
+  color:var(--ink);border-color:#fffbbb;background:linear-gradient(165deg,#fffa58f5,#ffcf00f5);
+  box-shadow:0 4px 0 #fe9c0b,0 6px 8px #050c2b70;
+}
+#touch [data-action=fire].down {transform:translateY(3px) scale(.97);background:#ffae00;box-shadow:0 1px 0 #fe9c0b}
+#touch [data-action=aim] {right:calc(var(--pad-x) + var(--unit)*.37);bottom:calc(var(--pad-y) + var(--unit)*2.15)}
+#touch [data-action=reload] {right:calc(var(--pad-x) + var(--unit)*1.67);bottom:calc(var(--pad-y) + var(--unit)*1.63)}
+#touch [data-action=reload].empty {background:var(--yellow);color:var(--ink);border-color:white}
+#touch [data-action=crouch] {right:calc(var(--pad-x) + var(--unit)*1.98);bottom:calc(var(--pad-y) + var(--unit)*.3)}
+#stance:not(:empty) {position:absolute;left:2.5%;bottom:calc(4% + 5.4em);background:#05102bc9;color:var(--cyan);padding:.35em .75em;border-radius:5px}
+.touch #stance,.touch .ammo-box>span {display:none}
+.touch .team-box,.touch .ammo-box,.touch #pause,.touch .scoreboard {top:var(--top);bottom:auto}
+.touch .team-box {left:var(--pad-x);padding:.44em .9em .44em .52em}
+.touch .team-box img {width:2.9em}
+.touch #feed {left:var(--pad-x);top:calc(var(--top) + 4.5em);max-width:35vw}
+.touch #feed b {overflow:hidden;max-width:12vw;text-overflow:ellipsis;white-space:nowrap}
+.touch .ammo-box {right:calc(var(--pad-x) + 62px);gap:.3em;padding:.3em .75em .42em}
+.touch .ammo-box strong {font-size:2.25em}
+.touch #pause {right:var(--pad-x);width:48px;height:48px}
+.touch #guide {bottom:var(--pad-y)}
+.touch #zone-label {top:calc(var(--top) + 4.7em)}
+#screen {display:block}
+.number-pad {display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:0 auto}
+.number-pad button {display:grid;place-items:center;font:700 28px/1 var(--sport);height:clamp(44px,7.2dvh,62px);background:#1a335f;border:1px solid #567ab0;border-radius:8px}
+.number-pad button:nth-child(10),.number-pad button:last-child {font:700 18px 'Barlow';color:var(--cyan)}
+.number-pad button:active {background:var(--cyan);color:var(--ink)}
+.quiz.with-pad {padding-block:19px}
+.with-pad #math-pause {margin-top:12px;min-height:32px}
+.with-pad .quiz-count {margin:8px 0}
+.with-pad #steps {margin-top:10px}
+.with-pad #feedback {margin:6px 0}
+.with-pad .dialog-head {margin-bottom:5px}
+.with-pad p {margin:4px 0}
+.with-pad #answer {caret-color:transparent}
+.sum.long {font-size:clamp(26px,6.25vw,44px);white-space:nowrap}
+.sum.long #answer {flex-shrink:0}
+@media (max-height:685px) and (min-width:720px) {
+  dialog.quiz.with-pad {width:min(94vw,790px);padding:20px 24px}
+  .with-pad #answer-form {display:grid;grid-template-columns:minmax(0,1.34fr) 1fr;align-items:center;column-gap:22px}
+  .with-pad .sum {grid-row:1;font-size:56px;align-self:end}
+  .with-pad .sum.long {font-size:min(4.6vw,39px)}
+  .with-pad #feedback {grid-row:2;align-self:start}
+  .with-pad .number-pad {grid-area:1/2/4/3;width:100%}
+  .with-pad #answer-form .confirm {grid-row:3;margin:0}
+}
+@media (max-width:710px) {
+  #game.touch {--unit:clamp(46px,11.6vmin,66px);--pad-x:15px}
+  .touch .team-box img,.touch #guide,.touch #gauge {display:none}
+  .touch .team-box {padding:.5em}
+  .touch #hud {font-size:11px}
+  .touch .ammo-box {right:calc(var(--pad-x) + 51px);padding:.5em}
+  .touch #pause {width:42px;height:42px}
+}
+@media (max-width:475px) {
+  .touch .team-box,.touch .ammo-box {top:calc(var(--top) + 5.7em)}
+  .touch .ammo-box {right:var(--pad-x)}
+  .touch #feed {top:calc(var(--top) + 11em)}
+}
+@media (pointer:coarse) {
+  dialog {overscroll-behavior:contain}
+  #home,.mast,#maps {touch-action:manipulation}
+  #screen,#game,#home {height:100dvh}
+  .tools button,#close {min-width:44px;min-height:44px}
+  @media (max-aspect-ratio:11/10) and (min-width:650px) {
+    #maps {bottom:8%;width:31vw;right:5%}
+    .lobby {top:46%}
+  }
+}

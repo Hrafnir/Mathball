@@ -1,5 +1,5 @@
 // Shared wire format. Positions are in metres, angles in radians.
-export const PROTOCOL=1
+export const PROTOCOL=2
 export const RECONNECT_MS=35000
 export const STEP=1/60
 export const TICKS_PER_UPDATE=3
@@ -7,12 +7,12 @@ export const TICKS_PER_UPDATE=3
 export function encodeFighter(p) {
   return [p.id,Math.round(p.x*1000),Math.round(p.z*1000),Math.round(p.yaw*10000),Math.round(p.pitch*10000),
     +p.alive,Math.round(p.speed*100),Math.round(p.shield*100),Math.round(p.recoil*100),
-    Math.round(p.reload*100),Math.ceil(p.respawn*100),p.ammo,p.kills]
+    Math.round(p.reload*100),Math.ceil(p.respawn*100),p.ammo,p.kills,+!!p.crouch,Math.round((p.lean||0)*1000)]
 }
 
-export function decodeFighter([id,x,z,yaw,pitch,alive,speed,shield,recoil,reload,respawn,ammo,kills]) {
+export function decodeFighter([id,x,z,yaw,pitch,alive,speed,shield,recoil,reload,respawn,ammo,kills,crouch,lean]) {
   return {id,x:x/1000,z:z/1000,yaw:yaw/10000,pitch:pitch/10000,alive:!!alive,
-    speed:speed/100,shield:shield/100,recoil:recoil/100,reload:reload/100,respawn:respawn/100,ammo,kills}
+    speed:speed/100,shield:shield/100,recoil:recoil/100,reload:reload/100,respawn:respawn/100,ammo,kills,crouch:!!crouch,lean:lean/1000}
 }
 
 export function encodeBall(b) {

@@ -2,7 +2,7 @@ import * as T from 'three'
 import { createWorld, splatTexture } from './world.js'
 import { createPlayerModel } from './playerModel.js'
 import { createMarker } from './marker.js'
-import { EYE, intersect } from './match.js'
+import { EYE, eyePosition, intersect } from './match.js'
 
 const colors={blue:0x05cfff,orange:0xff5421}
 const nameHeight=21
@@ -10,6 +10,8 @@ const hipFov=70, sightFov=60
 const hipTangent=Math.tan(T.MathUtils.degToRad(hipFov/2))
 const up=new T.Vector3(0,0,1)
 const normal=new T.Vector3()
+const headPoint=new T.Vector3()
+const muzzle=new T.Vector3()
 function release(scene) {
   scene.traverse(o=>{
     o.geometry?.dispose()
@@ -83,7 +85,7 @@ function stackNames(labels,camera) {
   for (const label of labels) {
     const {screen,width}=label.userData
     label.scale.set(width*pixel,nameHeight*pixel,1)
-    screen.addVectors(label.parent.position,label.position).project(camera)
+    screen.copy(label.position).applyQuaternion(label.parent.quaternion).add(label.parent.position).project(camera)
     screen.x*=innerWidth/2
     screen.y*=innerHeight/2
   }
@@ -101,8 +103,8 @@ function stackNames(labels,camera) {
 }
 
 // A label can peek over a wall even when the player's helmet is fully hidden.
-function headVisible(eye,p,blocks) {
-  const dx=p.x-eye.x, dy=1.68-eye.y, dz=p.z-eye.z
+function headVisible(eye,head,blocks) {
+  const dx=head.x-eye.x, dy=head.y-eye.y, dz=head.z-eye.z
   for (const b of blocks) {
     if (intersect(eye,dx,dy,dz,b.x,b.h/2,b.z,b.w/2,b.h/2,b.d/2,1)) return false
   }
@@ -188,6 +190,7 @@ export class View {
     for(const pool of [this.dots,this.spheres,this.marks]) for(const list of Object.values(pool))
       for(const m of list)m.visible=false
     this.scene.add(this.actors)
+    this.eyeLevel=null
     this.resetAim()
     this.resize(quality)
   }
@@ -231,6 +234,8 @@ export class View {
   draw(match,dt,input) {
     const {me,time,balls,fighters}=match
     const camera=this.camera
+    const lean=me.lean||0
+    const sprint=input.sprint && !me.crouch && !lean
     // One transition controls the model, field of view, reticle and mouse.
     const aiming=me.alive && input.aim && me.reload<=0
     this.raise=T.MathUtils.clamp(this.raise+dt*(aiming?1/.19:-1/.15),0,1)
@@ -238,11 +243,18 @@ export class View {
     const hip=1-aim
     const fov=T.MathUtils.lerp(hipFov,sightFov,aim)
     this.lookScale=Math.tan(T.MathUtils.degToRad(fov/2))/hipTangent
-    camera.fov=fov+(input.sprint && !input.aim?me.speed*4*hip:0)
+    camera.fov=fov+(sprint && !input.aim?me.speed*4*hip:0)
     camera.updateProjectionMatrix()
-    camera.position.set(me.x,EYE+hip*.026*me.speed*Math.sin(time*13),me.z)
-    camera.rotation.set(me.pitch+hip*.008*me.recoil,me.yaw,0,'YXZ')
-    if (!me.alive) {
+    if (me.alive) {
+      const eye=eyePosition(me)
+      // Follow the collision-limited lean exactly. Ease the vertical step, but align
+      // a sighted shot with the simulated eye even during a change of stance.
+      this.eyeLevel=this.eyeLevel===null || (aiming && input.fire)
+        ? eye.y : T.MathUtils.damp(this.eyeLevel,eye.y,23,dt)
+      camera.position.set(eye.x,this.eyeLevel+hip*.026*me.speed*Math.sin(time*13),eye.z)
+      camera.rotation.set(me.pitch+hip*.008*me.recoil,me.yaw,-lean*Math.PI/20,'YXZ')
+    } else {
+      this.eyeLevel=null
       camera.position.set(me.x,Math.min(8,EYE+3+(4-me.respawn)*.55),me.z)
       camera.lookAt(0,0,0)
     }
@@ -254,22 +266,30 @@ export class View {
       const p=model.player
       const name=p?.human===true && p.name ? p.name : undefined
       if (name!==model.label?.name) setName(model,name,p?.team)
+      const step=model.group.visible?dt:0
       model.group.visible=model.shadow.visible=!!p?.alive
       model.tag.visible=!!p?.alive && (p.team===me.team || p.shield>0)
       if (!p?.alive) continue
       model.group.position.set(p.x,0,p.z)
       model.group.rotation.y=p.yaw
-      model.tag.position.set(p.x,2.17+.04*Math.sin(time*4),p.z)
-      model.tag.quaternion.copy(camera.quaternion)
       model.shadow.position.set(p.x,.017,p.z)
+      const head=model.update(step,{time,speed:p.speed,shooting:p.recoil,pitch:p.pitch,crouch:p.crouch,lean:p.lean})
       const label=model.label
-      if (label) {
-        label.visible=headVisible(camera.position,p,this.arena.blocks)
-        if (label.visible) this.labels.push(label)
-        else model.tag.visible=false
-        label.position.y=model.tag.visible?2.34:2.02
+      if (!label && !model.tag.visible) continue
+      headPoint.copy(head).applyQuaternion(model.group.quaternion).add(model.group.position)
+      const visible=headVisible(camera.position,headPoint,this.arena.blocks)
+      if (!visible) model.tag.visible=false
+      if (model.tag.visible) {
+        model.tag.position.copy(headPoint)
+        model.tag.position.y+=.49+.04*Math.sin(time*4)
+        model.tag.quaternion.copy(camera.quaternion)
       }
-      model.update(dt,{time,speed:p.speed,shooting:p.recoil,pitch:p.pitch})
+      if (label) {
+        label.visible=visible
+        if (visible) this.labels.push(label)
+        label.position.copy(head)
+        label.position.y+=model.tag.visible ? .66 : .34
+      }
     }
     stackNames(this.labels,camera)
     for (const team of ['blue','orange']) {
@@ -288,9 +308,8 @@ export class View {
         m.position.set(b.x,b.y,b.z)
         if (b.owner.id===me.id && !b.aimed) {
           const amount=Math.max(0,1-b.age*6)
-          m.position.x+=.21*Math.cos(me.yaw)*amount
-          m.position.y-=.19*amount
-          m.position.z-=.21*Math.sin(me.yaw)*amount
+          muzzle.set(.21,-.19,0).applyQuaternion(camera.quaternion)
+          m.position.addScaledVector(muzzle,amount)
         }
         m.quaternion.setFromUnitVectors(up,normal.set(b.dir.x,b.dir.y,b.dir.z))
         m.scale.set(.84,.84,2.6)
@@ -304,7 +323,7 @@ export class View {
     r.clear()
     r.render(this.scene,camera)
     if (me.alive) {
-      this.marker.update(dt,{time,speed:me.speed,sprint:input.sprint,aim,recoil:me.recoil,reload:me.reload/.45,aspect:camera.aspect})
+      this.marker.update(dt,{time,speed:me.speed,sprint,aim,recoil:me.recoil,reload:me.reload/.45,aspect:camera.aspect})
       r.clearDepth()
       r.render(this.marker.scene,this.marker.camera)
     }

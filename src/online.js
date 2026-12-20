@@ -161,14 +161,15 @@ export class OnlineMatch {
       Object.assign(player,this.names.get(id))
       if(jump)Object.assign(player,next)
       else {
-        const {x,z,pitch,yaw}=player
-        Object.assign(player,next,{x,z,pitch,yaw})
+        const {x,z,pitch,yaw,lean}=player
+        Object.assign(player,next,{x,z,pitch,yaw,lean})
         if(local){
           // Replay input since the last server confirmation using the same wall tests.
           for(const step of this.pending) {
             next.yaw=step.yaw
             movePlayer(next,step,step.dt,this.arena)
           }
+          player.crouch=next.crouch
           this.correction={x:next.x-x,z:next.z-z}
           if(Math.hypot(this.correction.x,this.correction.z)>1.4){
             player.x=next.x;player.z=next.z
@@ -188,8 +189,8 @@ export class OnlineMatch {
     this.me.yaw=(this.me.yaw+dx)%(2*Math.PI)
     this.me.pitch=clamp(this.me.pitch+dy,-1.43,1.43)
   }
-  reload(){
-    if(!this.countdown && this.phase==='playing')this.send({type:'reload'})
+  reload(crouch){
+    if(!this.countdown && this.phase==='playing')this.send({type:'reload',crouch})
   }
   answer(value) {
     if(this.phase==='math')return this.send({type:'answer',value,id:this.quiz.id})
@@ -197,7 +198,7 @@ export class OnlineMatch {
   }
   stop(){
     if(this.phase==='playing' && !this.countdown){
-      this.send({type:'input',seq:++this.seq,x:0,y:0,yaw:this.me.yaw,pitch:this.me.pitch})
+      this.send({type:'input',seq:++this.seq,x:0,y:0,crouch:this.me.crouch,yaw:this.me.yaw,pitch:this.me.pitch})
       this.shot=false
     }
   }
@@ -206,7 +207,7 @@ export class OnlineMatch {
     const blend=1-Math.exp(-dt*26)
     for(const other of this.fighters)if(other!==p) {
       const t=other.target
-      for(const k of ['x','z','pitch'])other[k]+=(t[k]-other[k])*blend
+      for(const k of ['x','z','pitch','lean'])other[k]+=(t[k]-other[k])*blend
       const angle=t.yaw-other.yaw
       other.yaw+=Math.atan2(Math.sin(angle),Math.cos(angle))*blend
     }
@@ -222,12 +223,12 @@ export class OnlineMatch {
     this.correction.x*=1-blend
     this.correction.z*=1-blend
     movePlayer(p,input,dt,this.arena)
-    this.pending.push({seq:this.seq+1,x:input.x,y:input.y,yaw:p.yaw,sprint:input.sprint,aim:input.aim,dt})
+    this.pending.push({seq:this.seq+1,x:input.x,y:input.y,yaw:p.yaw,sprint:input.sprint,aim:input.aim,crouch:input.crouch,lean:input.lean,dt})
     if(this.pending.length>30)this.pending.shift()
     this.timeSinceSend+=dt
     this.shot||=input.fire
     if(this.timeSinceSend>=1/30){
-      this.send({type:'input',seq:++this.seq,x:input.x,y:input.y,sprint:input.sprint,aim:input.aim,
+      this.send({type:'input',seq:++this.seq,x:input.x,y:input.y,sprint:input.sprint,aim:input.aim,crouch:input.crouch,lean:input.lean,
         fire:this.shot,yaw:p.yaw,pitch:p.pitch})
       this.timeSinceSend=0
       this.shot=false

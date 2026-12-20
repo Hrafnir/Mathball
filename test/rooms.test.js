@@ -328,3 +328,40 @@ test('The room limit and inactivity cleanup release capacity', () => {
   assert.equal(server.rooms.size, 0)
   assert.ok(connect(server, request, later).last('welcome'))
 })
+
+test('Room settings allow each new topic alone, with only the necessary fields sent to its owner',()=>{
+  for(const [topic,op] of [['division','÷'],['algebra','algebra'],['fractions','brøk']]){
+    const server=new Rooms({countdown:0})
+    const {host,guest}=lobby(server,{tables:[],[topic]:true})
+    assert.equal(guest.last('room').room.settings[topic],true)
+    server.receive(host,{type:'start'},0)
+    server.receive(host,{type:'reload',round:1,epoch:0,crouch:true},1)
+    const {quiz}=host.last('state')
+    assert.equal(quiz.question.op,op)
+    assert.equal('answer' in quiz.question,false)
+    assert.equal('kind' in quiz.question,topic==='algebra')
+    assert.equal('c' in quiz.question,topic==='fractions')
+    server.tick(55)
+    const other=guest.last('state')
+    assert.equal(other.quiz,null)
+    assert.equal(decodeFighter(other.fighters[0]).crouch,true)
+  }
+})
+
+test('Both clients see the same crouch and lean and malformed inputs cannot exceed the reach limit',()=>{
+  const server=new Rooms({countdown:0})
+  const {host,guest}=lobby(server)
+  server.receive(host,{type:'start'},0)
+  server.receive(host,input(1,{crouch:true,lean:-20}),1)
+  server.tick(200)
+  for(const ws of [host,guest]){
+    const p=decodeFighter(ws.last('state').fighters[0])
+    assert.equal(p.crouch,true)
+    assert.equal(p.lean,-1)
+  }
+  server.receive(host,input(2,{crouch:'yes',lean:'bad'}),201)
+  server.tick(400)
+  const p=decodeFighter(guest.last('state').fighters[0])
+  assert.equal(p.crouch,false)
+  assert.equal(p.lean,0)
+})

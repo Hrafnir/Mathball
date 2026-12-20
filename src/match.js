@@ -1,31 +1,15 @@
 import { createAI } from './bots.js'
 import { createPractice } from './practice.js'
 
+import { eyePosition, leanToward, intersect, hitFighter } from './stance.js'
+export { EYE, eyeHeight, eyePosition, intersect } from './stance.js'
 export const MAGAZINE = 10
 export const RESPAWN = 4
-export const EYE = 1.55
 const clamp = (v,a,b)=>Math.max(a,Math.min(v,b))
 const names = ['Blitz','Nova','Storm','Lyn','Atlas','Komet','Vega','Ekko']
 const forward = (yaw,pitch)=>({
   x:-Math.sin(yaw)*Math.cos(pitch), y:Math.sin(pitch), z:-Math.cos(yaw)*Math.cos(pitch)
 })
-
-// Swept point vs. box. Each shot is tested up to the nearest intersection
-// in this step so thin cover still works at low frame rates.
-export function intersect(p,dx,dy,dz,x,y,z,w,h,d,max) {
-  let near=0, far=max, axis=0
-  const ox=x-p.x, oy=y-p.y, oz=z-p.z
-  if (Math.abs(ox)>w+Math.abs(dx) || Math.abs(oz)>d+Math.abs(dz) || Math.abs(oy)>h+Math.abs(dy)) return null
-  for (let i=0;i<3;i++) {
-    const v=i===0?dx:i===1?dy:dz, o=i===0?ox:i===1?oy:oz, size=i===0?w:i===1?h:d
-    if (Math.abs(v)<1e-8) { if (Math.abs(o)>size) return null; continue }
-    const a=(o-Math.sign(v)*size)/v, b=(o+Math.sign(v)*size)/v
-    if (a>near) { near=a; axis=i }
-    far=Math.min(far,b)
-    if (near>far) return null
-  }
-  return {t:near, nx:axis===0?-Math.sign(dx):0, ny:axis===1?-Math.sign(dy):0,nz:axis===2?-Math.sign(dz):0}
-}
 
 export function move(p,vx,vz,dt,arena) {
   const r=.4
@@ -47,8 +31,11 @@ const axis = v => Number.isFinite(v) ? clamp(v,-1,1) : 0
 export function movePlayer(p,input,dt,arena) {
   const x=axis(input.x), y=axis(input.y)
   const s=Math.sin(p.yaw), c=Math.cos(p.yaw)
-  const speed=(input.aim===true?3:input.sprint===true?7.4:5.05)/Math.max(1,Math.hypot(x,y))
+  p.crouch=input.crouch===true
+  const lean=axis(input.lean)
+  const speed=(p.crouch?2.45:input.aim===true||lean?3:input.sprint===true?7.4:5.05)/Math.max(1,Math.hypot(x,y))
   move(p,(x*c-y*s)*speed,(-x*s-y*c)*speed,dt,arena)
+  p.lean=leanToward(p,lean,dt,arena)
 }
 
 export class MultiMatch {
@@ -68,7 +55,7 @@ export class MultiMatch {
       if (!human && settings.bots===false) continue
       const team=id<4?'blue':'orange'
       const fighter={name:human?.name??name,id,team,bot:!human,...arena.spawns[team][id%4],pitch:0,alive:true,ammo:MAGAZINE,
-        speed:0,delay:0,shield:3,recoil:0,respawn:0,reload:0,kills:0}
+        crouch:false,lean:0,speed:0,delay:0,shield:3,recoil:0,respawn:0,reload:0,kills:0}
       this.fighters.push(fighter)
       if (human) this.players.set(id,{
         fighter,phase:'playing',quiz:null,nextQuestion:createPractice(settings),
@@ -105,6 +92,8 @@ export class MultiMatch {
       this.events=this.events.filter(e=>e.p!==p && e.by!==p && e.b?.owner!==p)
     } else {
       // Keep the position and ammo, but release any human-only math gate.
+      p.crouch=false
+      p.lean=0
       p.bot=true
       p.name=names[id]
       p.pitch=0
@@ -121,12 +110,13 @@ export class MultiMatch {
     player.quiz={id:++this.questionId,reason,need:reason==='hit'?5:1,done,question,mistakes:0}
     player.fighter.speed=0
   }
-  reload(id) {
+  reload(id,crouch) {
     const player=this.players.get(id)
     if (player?.phase!=='playing' || !player.fighter.alive || player.fighter.reload>0) return false
     this.beginMath(player,'reload')
-    // Only a live match can expose a reloading player to incoming fire.
-    if (this.phase==='playing') player.fighter.shield=0
+    player.fighter.shield=0
+    player.fighter.lean=0
+    if(typeof crouch==='boolean')player.fighter.crouch=crouch
     return true
   }
   answer(id,value,questionId) {
@@ -163,12 +153,12 @@ export class MultiMatch {
     const safety=point=>Math.min(...this.fighters.filter(f=>f.alive).map(f=>
       Math.hypot(point.x-f.x,point.z-f.z)+(f.team===p.team?5:0)))
     const best=points.reduce((a,b)=>safety(b)>safety(a)?b:a,points[p.id%4])
-    Object.assign(p,best,{alive:true,ammo:MAGAZINE,shield:3.5,respawn:0,reload:0,delay:0,pitch:0,recoil:0,speed:0})
+    Object.assign(p,best,{crouch:false,lean:0,alive:true,ammo:MAGAZINE,shield:3.5,respawn:0,reload:0,delay:0,pitch:0,recoil:0,speed:0})
     const player=this.players.get(p.id)
     if (player) player.phase='playing'
   }
   fire(p,aimed=false) {
-    if(this.phase==='math' || this.phase==='ended' || !p.alive || p.ammo<1 || p.delay>0 || p.reload>0) return
+    if(this.ended || !p.alive || p.ammo<1 || p.delay>0 || p.reload>0) return
     const user=this.players.get(p.id)
     if (user && user.phase!=='playing') return
     const spread=user ? 0 : ({easy:.135,normal:.078,hard:.045}[this.settings.difficulty] ?? .078)
@@ -179,7 +169,7 @@ export class MultiMatch {
     if (user) user.stats.shots++
     else if (p.ammo===0) p.reload=2.8
     const dir=forward(p.yaw+(Math.random()-.5)*2*spread,p.pitch+(Math.random()-.5)*1.5*spread)
-    this.balls.push({id:++this.ballId,owner:p,x:p.x,y:EYE,z:p.z,dir,age:0,aimed})
+    this.balls.push({id:++this.ballId,owner:p,...eyePosition(p),dir,age:0,aimed})
     this.events.push({type:'shot',p})
   }
   hit(p,by) {
@@ -205,7 +195,7 @@ export class MultiMatch {
     }
     for (const p of this.fighters) {
       if (!p.alive || p.team===b.owner.team || p.shield>0) continue
-      const hit=intersect(b,dx,dy,dz,p.x,.94,p.z,.41,.94,.41,t)
+      const hit=hitFighter(b,dx,dy,dz,p,t)
       if (hit) { t=hit.t; target=p }
     }
     b.x+=dx*t; b.y+=dy*t; b.z+=dz*t; b.age+=dt*t
@@ -242,7 +232,7 @@ export class MultiMatch {
     return input
   }
   step(dt,inputs) {
-    if (this.phase!=='playing' && this.phase!=='queue') return
+    if (this.ended || this.waitingForAnswers) return
     this.time+=dt
     const {mode,difficulty,minutes}=this.settings
     if(mode==='time' && this.time>=minutes*60-1e-7) { this.end(); return }
@@ -263,37 +253,36 @@ export class MultiMatch {
       }
       if (player) {
         const input=player.phase==='playing' && this.controls(p,inputs,dt)
-        if (!input) { p.speed=0; continue }
+        if (!input) { p.speed=0; p.lean=0; continue }
         movePlayer(p,input,dt,this.arena)
         if (input.fire===true) this.fire(p,input.aim===true)
       } else {
         const a=this.ai(p,this.fighters,dt,this.time,mode,difficulty)
         move(p,a.vx,a.vz,dt,this.arena)
         p.yaw=a.yaw
+        p.pitch=a.pitch??0
         if (a.shoot) this.fire(p)
       }
     }
     for (let i=this.balls.length-1;i>=0;i--) {
       if (!this.advanceBall(this.balls[i],dt)) this.balls.splice(i,1)
-      if (this.phase==='math') return
+      if (this.waitingForAnswers) return
     }
     if(mode==='zone') this.updateZone(dt)
-    for (const [id,{fighter:p,phase}] of this.players) {
-      if (phase==='playing' && !p.ammo && p.delay<-.16) this.reload(id)
-    }
   }
 }
 
-// In solo play the local student's phase also pauses the simulation for math.
+// In solo play only the five questions after a hit stop the clock.
 export class Match extends MultiMatch {
   constructor(arena,settings) {
     super(arena,{...settings,bots:true},[{id:0,name:'Du'}])
     this.me=this.fighters[0]
   }
   get phase() { return this.players.get(0).phase }
+  get waitingForAnswers() { return this.quiz?.reason==='hit' }
   get quiz() { return this.players.get(0).quiz }
   get stats() { return this.players.get(0).stats }
-  reload() { return super.reload(0) }
+  reload(crouch) { return super.reload(0,crouch) }
   answer(value) { return super.answer(0,value) }
   aim(dx,dy) {
     if (this.phase!=='playing') return

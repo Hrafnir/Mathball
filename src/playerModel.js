@@ -362,39 +362,58 @@ export function createPlayerModel(team, number = 1) {
     const hip = attach(hips, thigh, side * 0.111, 0, 0)
     const knee = attach(hip, calf, 0, -length, 0)
     const ankle = attach(knee, shoe, 0, -length, 0)
-    hip.rotation.order = 'ZXY'
-    hip.rotation.z = side * 0.065
+    hip.rotation.order = 'YZX'
+    ankle.rotation.order = 'XZY'
     ankle.rotation.y = -side * 0.106
-    ankle.rotation.z = -side * 0.065
     return { side, hip, knee, ankle }
   })
+  const headCenter = new THREE.Vector3()
   let phase = number * 2.4
-  let run = 0
-  function update(dt, { time = 0, speed = 0, shooting = 0, pitch = 0 }) {
-    run = THREE.MathUtils.damp(run, THREE.MathUtils.clamp(speed, 0, 1), 14, dt)
+  let run = 0, duck = 0
+  function update(dt, { time = 0, speed = 0, shooting = 0, pitch = 0, crouch = false, lean = 0 }) {
+    const { damp, clamp, lerp } = THREE.MathUtils
+    run = dt ? damp(run, clamp(speed, 0, 1), 14, dt) : 0
+    duck = dt ? damp(duck, Number(crouch), 23, dt) : Number(crouch)
     phase += dt * (6 + 9 * run) * Math.min(1, run * 5)
     const breath = Math.sin(time * 2.8 + number) * (1 - run)
     const stride = Math.sin(phase)
     const swing = Math.cos(phase)
-    const rise = 0.926 + 0.004 * breath - (0.052 + 0.061 * stride ** 2) * run
-    hips.position.set(0.023 * run * swing, rise, 0)
+    // Sink the pelvis back between the heels and move weight onto the leaning side.
+    const standing = 0.926 - (0.052 + 0.061 * stride ** 2) * run
+    const tucked = 0.33 + 0.04 * lean ** 2 - (0.015 + 0.016 * stride ** 2) * run
+    const rise = lerp(standing, tucked, duck) + 0.004 * breath
+    const shift = lean * lerp(0.085, 0.13, duck)
+    hips.position.set(shift + 0.023 * run * swing, rise, 0.21 * duck)
 
     // Solve two equal-length links from hip to each planted or swinging ankle.
     for (const { side, hip, knee, ankle } of legs) {
-      const advance = side * ((1 - run) * -0.129 + stride * 0.408 * run)
+      // Widen the knees and shorten each crouched step, keeping both soles planted at rest.
+      hip.rotation.y = duck * (-side * 0.48 + lean * 0.24)
+      hip.rotation.z = side * 0.065 - lean * lerp(0.104, 0.22, duck)
+      const advance = 0.23 * duck + side * ((1 - run) * -0.129 + stride * lerp(0.408, 0.13, duck) * run)
       const lift = Math.max(0, side * swing) ** 2 * run
-      const drop = rise - 0.106 - lift * 0.18
+      const drop = (rise - 0.106 - lift * lerp(0.18, 0.05, duck)) / Math.cos(hip.rotation.z)
       const bend = Math.acos(Math.min(1, Math.hypot(drop, advance) / (length * 2)))
       hip.rotation.x = Math.atan2(advance, drop) + bend
       knee.rotation.x = -2 * bend
-      ankle.rotation.x = -hip.rotation.x - knee.rotation.x - lift * 0.56
+      ankle.rotation.x = -hip.rotation.x - knee.rotation.x - lift * lerp(0.56, 0.2, duck)
+      ankle.rotation.z = -hip.rotation.z
     }
-    torso.rotation.set(-0.174 - 0.092 * run + 0.008 * breath, -0.34 + 0.075 * run * stride, 0.029 * run * swing, 'ZXY')
-    shoulders.position.z = -0.095 - 0.046 * run + 0.025 * shooting
-    shoulders.rotation.set(THREE.MathUtils.clamp(pitch, -0.79, 0.79) + 0.054 * shooting + 0.014 * breath,
-      0.068 * run * stride, 0.041 * run * swing)
-    head.position.z = -0.164 - 0.062 * run + 0.009 * shooting
-    head.rotation.set(-0.057 + shoulders.rotation.x * 0.82, 0.021 * run * stride, -0.065)
+
+    // Fold the spine forward, then bank around the pelvis while keeping the marker on target.
+    const neck = lerp(0.754, 0.624, duck)
+    const reach = 0.46 * lean - shift
+    const roll = -Math.asin(reach / neck)
+    const shoulder = lerp(0.51, 0.438, duck)
+    torso.rotation.set(-0.174 - 0.4 * duck - lerp(0.092, 0.037, duck) * run + 0.008 * breath,
+      -0.34 + 0.075 * run * stride, roll + 0.029 * run * swing, 'ZXY')
+    shoulders.position.set(-shoulder * Math.sin(roll), shoulder * Math.cos(roll),
+      -0.095 - 0.19 * duck - 0.046 * run + 0.025 * shooting)
+    shoulders.rotation.set(clamp(pitch, -0.79, 0.79) + 0.054 * shooting + 0.014 * breath,
+      0.068 * run * stride, 0.82 * roll + 0.041 * run * swing)
+    head.position.set(reach, neck * Math.cos(roll), -0.164 - 0.252 * duck - 0.062 * run + 0.009 * shooting)
+    head.rotation.set(-0.057 + shoulders.rotation.x * 0.82, 0.021 * run * stride, -0.065 + 0.55 * roll)
+    return headCenter.addVectors(hips.position, head.position)
   }
   update(0, {})
   return { group, update }

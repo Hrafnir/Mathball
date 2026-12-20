@@ -15,15 +15,26 @@ Ved korte nettbrudd prøver spillet å koble til igjen. Serveren reserverer plas
 
 ## Før første kamp
 
-Velg **Kampoppsett** for å tilpasse økten. Under **Matte** kan du kombinere 3- til 12-gangen, addisjon og subtraksjon med svar fra 0 til 20. Vil du bare øve på 7-gangen, velger du «Fjern alle», trykker på 7 og slår av både addisjon og subtraksjon.
+Velg **Kampoppsett** for å tilpasse økten. Under **Matte** kan du kombinere seks kategorier med til sammen 1 273 ulike oppgaver. Vil du bare øve på 7-gangen, velger du **Fjern alle** og deretter **7×**. Lagre oppsettet før du starter en kamp eller oppretter et rom.
+
+| Kategori | Eksempel | Antall |
+| --- | --- | ---: |
+| Multiplikasjon, 3- til 12-gangen | 7 × 8 | 120 |
+| Addisjon til 20 | 8 + 7 | 190 |
+| Subtraksjon fra tall til og med 20 | 16 − 9 | 210 |
+| Divisjon uten rest | 24 ÷ 6 | 132 |
+| Brøk av et tall | 3/4 av 20 | 171 |
+| Algebra med én ukjent | x + 4 = 9 | 450 |
+
+Alle svar er hele tall fra 0 til 144. I algebra skriver du verdien av x. Kategoriene du velger kommer omtrent like ofte. Hver elev får sin egen blanding.
 
 - **Lagkamp** varer i 1, 3, 5 eller 10 minutter. Laget med flest treff vinner.
 - **Sonekamp** går til 15, 30, 45 eller 60 poeng. Et lag får ett poeng per hele sekund det holder midtsonen uten motspillere der.
 - **Banene** er Containerhavna, Furuskogen og Soltempelet. Velg bane med pilene i hovedmenyen eller i kampoppsettet.
 
-Magasinet har ti skudd. Ved omlading må du svare riktig på én oppgave. Hvis du blir truffet, må du løse fem oppgaver før du stiller i kø i fire sekunder. Feil svar gir et hint, og du får prøve igjen på samme oppgave.
+Magasinet har ti skudd. Når det er tomt, kan du fortsatt bevege deg. Finn dekning og trykk **R** eller **Lad om** på skjermen. Svar riktig på én oppgave for å fylle magasinet. Hvis du blir truffet, må du løse fem oppgaver før du stiller i kø i fire sekunder. Feil svar gir et hint, og du får prøve igjen på samme oppgave.
 
-I flerspiller fortsetter kampen mens du regner eller har kampmenyen åpen. Finn dekning før du lader om. Blir du truffet mens du lader, erstattes oppgaven av de fem oppgavene for å komme tilbake i kampen. I enspiller venter både botene og klokka mens du regner.
+Kampen fortsetter under omlading i begge spillmodusene. Blir du truffet mens du lader, erstattes oppgaven av de fem oppgavene for å komme tilbake i kampen. I enspiller venter botene og klokka mens du løser disse fem oppgavene. I flerspiller fortsetter kampen også etter treff og når kampmenyen er åpen.
 
 ## Kontroller
 
@@ -33,13 +44,21 @@ I flerspiller fortsetter kampen mens du regner eller har kampmenyen åpen. Finn 
 | Løp | Hold Shift |
 | Se deg rundt | Mus eller piltaster |
 | Skyt | Venstre museknapp eller mellomrom |
-| Bruk rødpunktsiktet med lett zoom | Hold høyre museknapp |
+| Slå rødpunktsiktet av eller på | F eller høyreklikk |
+| Len deg til venstre eller høyre | Hold Q eller E |
+| Gå ned på huk eller reis deg | C |
 | Lad om | R |
 | Svar | Skriv tallet og trykk Enter |
 | Kampmeny i flerspiller, pause i enspiller | Esc eller P |
-| Fullskjerm | F i kamp eller knappen i menyen |
+| Fullskjerm | G i kamp eller knappen i menyen |
 
-Spillet er laget for datamaskiner med tastatur og mus eller styreflate, og krever WebGL 2. Klikk i spillet for å aktivere musestyring hvis den ikke starter automatisk. Velg lav grafikk i innstillingene ved behov.
+På en datamaskin kan du spille med tastaturet alene. Klikk på banen for å aktivere mus eller styreflate. Når du sitter på huk, er du lavere og beveger deg saktere. Du kan lene deg rundt et hjørne og skyte fra den nye posisjonen. Motspillere kan treffe den delen av kroppen du viser.
+
+### iPad
+
+Hold gjerne iPaden liggende. Styr med venstre tommel og dra med høyre for å se deg rundt. Hold **Skyt** inne og dra på knappen for å skyte mens du sikter. Trykk én gang på **Sikt**, **Huk**, **Løp**, **Len V** eller **Len H** for å aktivere, og en gang til for å slå av. En aktiv knapp blir turkis. Trykk **Lad om** når du er i dekning. Bruk tallpanelet og trykk **Svar**.
+
+Spillet krever WebGL 2. Velg lav grafikk i innstillingene ved behov.
 
 ## Lagring
 
@@ -51,7 +70,7 @@ I flerspiller ser de andre spillerne kallenavnet ditt. Spillserveren holder rom,
 
 Bruk Node.js 24. Kjør `npm ci`, `npm test`, `npm run build` og `npm start`. Åpne [lokal Mathball](http://127.0.0.1:4180/mathball/) i to faner for å prøve flerspiller. Bygg på nytt og start serveren på nytt etter endringer. `npm run dev` starter bare Vite for arbeid med klienten.
 
-Installer Chromium med `npx playwright install chromium` og kjør `node scripts/check-browser.mjs` etter bygging for å teste to spillere på en midlertidig lokal server. Testen kontrollerer blant annet lagbytte, gjenoppkobling, sikte, treff, svar og retur til banen.
+Installer Chromium med `npx playwright install chromium` og kjør `node scripts/check-browser.mjs` etter bygging for å teste to spillere på en midlertidig lokal server. Testen kontrollerer blant annet lagbytte, gjenoppkobling, sikte, treff, svar og retur til banen. For å prøve nettbrettvisningen lokalt, kjør `npx playwright install webkit` og `node scripts/check-touch.mjs`. Kjør `ENGINE=chromium node scripts/check-touch.mjs` for å teste flere fingre samtidig.
 
 ## Drift
 

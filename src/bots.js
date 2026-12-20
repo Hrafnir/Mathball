@@ -1,3 +1,4 @@
+import { eyePosition, intersect } from './stance.js'
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v))
 const reaction = { easy: 2.45, normal: 1.2, hard: 0.7 }
@@ -11,7 +12,7 @@ function navigation({ width, depth, blocks }) {
     if (Math.abs(b.x) + pad > width / 2 || Math.abs(b.z) + pad > depth / 2) return false
     const dx = b.x - a.x, dz = b.z - a.z
     for (const wall of blocks) {
-      if (!pad && wall.h < 1.5) continue
+
       const x = wall.x - a.x, z = wall.z - a.z
       const w = wall.w / 2 + pad, d = wall.d / 2 + pad
       if (x < Math.min(dx, 0) - w || x > Math.max(dx, 0) + w ||
@@ -109,7 +110,8 @@ export function createAI(arena, rng = Math.random) {
     s.last = time
     if (!bot.alive) return { vx: 0, vz: 0, yaw: bot.yaw, shoot: false }
 
-    let target, chase, closest = Infinity, best = Infinity
+    let target, targetEye, chase, closest = Infinity, best = Infinity
+    const eye = eyePosition(bot)
     for (const p of fighters) {
       if (p.team === bot.team || !p.alive || p.shield > 0) continue
       const range = distance(bot, p)
@@ -121,7 +123,11 @@ export function createAI(arena, rng = Math.random) {
       if (score >= best) continue
       const facing = -Math.sin(bot.yaw) * (p.x - bot.x) - Math.cos(bot.yaw) * (p.z - bot.z)
       if (range > 8 && facing < -0.25 * range) continue
-      if (clear(bot, p, 0)) {
+      const aim = eyePosition(p)
+      const hidden = arena.blocks.some(wall => intersect(eye, aim.x-eye.x, aim.y-eye.y, aim.z-eye.z,
+        wall.x, wall.h/2, wall.z, wall.w/2, wall.h/2, wall.d/2, 1))
+      if (!hidden) {
+        targetEye = aim
         target = p
         best = score
       }
@@ -182,12 +188,13 @@ export function createAI(arena, rng = Math.random) {
     const vz = factor ? (next.z - bot.z) * factor : 0
     if (!factor && !zoneRunner) s.planAt = Math.min(s.planAt, time + 0.4)
 
-    const look = target || (gap > 0.1 ? next : chase || away)
+    const look = targetEye || (gap > 0.1 ? next : chase || away)
     const turn = Math.atan2(bot.x - look.x, bot.z - look.z) - bot.yaw
     const delta = Math.atan2(Math.sin(turn), Math.cos(turn))
     const yaw = bot.yaw + clamp(delta, -dt * 4.8, dt * 4.8)
     const shoot = !!target && bot.ammo > 0 && Math.abs(delta) < 0.12 &&
       time >= s.ready && (time - s.ready) % 1.65 < 0.75
-    return { vx, vz, yaw, shoot, targetId: target?.id }
+    const pitch = targetEye ? Math.atan2(targetEye.y-eye.y, distance(eye, targetEye)) : 0
+    return { vx, vz, yaw, pitch, shoot, targetId: target?.id }
   }
 }

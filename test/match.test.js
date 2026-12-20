@@ -18,18 +18,25 @@ function frames(game, n, fire = false) {
   for (let i = 0; i < n; i++) game.step(1 / 60, input)
 }
 
-test('Ten shots trigger one reload question and freeze play until a correct answer', () => {
+test('Ten shots leave the player mobile until manual reload, and the clock keeps running', () => {
   const game = match()
   assert.equal(game.me.ammo, 10)
   frames(game, 180, true)
   assert.equal(game.stats.shots, 10)
   assert.equal(game.me.ammo, 0)
+  assert.equal(game.phase, 'playing')
+  assert.equal(game.quiz, null)
+  const z = game.me.z
+  game.step(1/60,{turn:0,tilt:0,x:0,y:1,fire:true})
+  assert.ok(game.me.z < z)
+  assert.equal(game.stats.shots, 10)
+  game.reload()
   assert.equal(game.phase, 'math')
   assert.equal(game.quiz.reason, 'reload')
   const { time, quiz: { question } } = game
   assert.equal(game.answer(question.answer + 1), false)
   frames(game, 60, true)
-  assert.equal(game.time, time)
+  assert.ok(game.time > time + .99)
   assert.equal(game.me.ammo, 0)
   assert.equal(game.quiz.question, question)
   assert.equal(game.answer(question.answer), true)

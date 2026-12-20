@@ -1,0 +1,111 @@
+dialog.setup,dialog.howto {
+  --margin:clamp(16px,3vw,28px);
+  width:min(94vw,640px);
+  max-width:94vw;
+  overscroll-behavior:contain;
+  scroll-padding-block:10px;
+}
+:is(.setup,.howto) .dialog-head { margin-bottom:14px }
+:is(.setup,.howto) #close { width:44px; height:44px }
+:is(.setup,.howto) button { touch-action:manipulation }
+:is(.setup,.howto) button:focus-visible { outline:3px solid white; outline-offset:2px }
+:is(.setup,.howto) .confirm { margin-top:19px }
+.setup .tabs { margin-bottom:7px }
+.setup .map-options { margin-top:16px }
+.math-heading {
+  display:flex;
+  align-items:center;
+  gap:4px;
+  margin:8px 0 5px;
+}
+.math-heading h3 { margin:0 auto 0 0 }
+.math-heading button {
+  min-height:44px;
+  padding:0 9px;
+  border-radius:6px;
+  color:var(--cyan);
+  font-weight:700;
+  font-size:15px;
+}
+.math-heading button:hover { background:#ffffff0e }
+.math-heading #math-clear { color:var(--muted) }
+.category-grid {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:9px;
+}
+.category-grid .category {
+  position:relative;
+  flex-direction:column;
+  align-items:flex-start;
+  min-height:78px;
+  gap:5px;
+  padding:9px 14px;
+  font-size:16px;
+  line-height:1.1;
+  text-align:left;
+}
+.category span { color:var(--muted) }
+.category strong {
+  font:700 27px/1.1 var(--sport);
+  font-variant-numeric:tabular-nums;
+  letter-spacing:.02em;
+  color:white;
+}
+.category i {
+  display:grid;
+  place-items:center;
+  position:absolute;
+  top:11px;
+  right:11px;
+  width:19px;
+  height:19px;
+  border-radius:5px;
+  border:1px solid #8198be;
+  background:#06132e;
+}
+.category i svg { visibility:hidden; width:15px; height:15px; stroke-width:3.6 }
+.category[aria-pressed=true] i { background:var(--cyan); border-color:var(--cyan) }
+.category[aria-pressed=true] span { color:inherit }
+.category[aria-pressed=true] svg { visibility:visible; color:var(--ink) }
+.setup .table-grid { grid-template-columns:repeat(5,minmax(0,1fr)) }
+.table-grid button { font:700 21px var(--sport) }
+#math-warning { margin-bottom:0; text-align:center; font-weight:700 }
+#math-warning:empty { display:none }
+
+/* Instructions default to touch controls on tablets. */
+.howto .tabs { margin:14px 0 }
+.howto .rules { gap:8px }
+.howto .rules>div { line-height:1.32 }
+.howto .controls { font-size:15px; gap:8px 12px }
+.howto .controls span { gap:8px }
+.howto .controls kbd { min-width:126px; font-size:14px }
+
+@media(max-height:800px) {
+  dialog.howto { padding-block:17px 20px }
+  .howto .tabs { margin:11px 0 }
+  .howto .rules>div { padding-block:10px }
+}
+
+@media(max-width:640px) {
+  .howto .controls { grid-template-columns:1fr }
+  .howto .tab { font-size:16px }
+  .howto .tab:first-child { flex:2 }
+}
+@media(max-width:540px) {
+  .category-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px }
+  .category-grid .category { min-height:68px; font-size:15px; padding:8px 10px }
+  .category strong { font-size:24px }
+  .category i { top:9px; right:9px; width:17px; height:17px }
+  .math-heading h3 { font-size:17px; letter-spacing:.025em }
+  .math-heading button,.math-heading #all { font-size:14px; padding-inline:5px }
+  .setup .table-grid { gap:7px }
+  .setup .options { flex-wrap:wrap }
+}
+@media(max-height:700px) {
+  dialog.setup,dialog.howto { padding-block:14px 17px }
+  :is(.setup,.howto) .dialog-head { margin-bottom:6px }
+  :is(.setup,.howto) .confirm { margin-top:13px; min-height:49px }
+  .math-heading { margin:2px 0 }
+  .category-grid .category { min-height:63px; gap:2px; padding-block:7px }
+}

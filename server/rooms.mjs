@@ -13,9 +13,10 @@ function options(s) {
   if(!s || typeof s!=='object')return null
   const tables=Array.isArray(s.tables)?[...new Set(s.tables.filter(t=>Number.isInteger(t)&&t>=3&&t<=12))]:[]
   const addition=s.addition===true,subtraction=s.subtraction===true
-  if(!addition&&!subtraction&&!tables.length)return null
+  const division=s.division===true,fractions=s.fractions===true,algebra=s.algebra===true
+  if(!addition&&!subtraction&&!tables.length&&!division&&!fractions&&!algebra)return null
   return {
-    tables,addition,subtraction,
+    tables,addition,subtraction,division,fractions,algebra,
     map:Number.isInteger(s.map)&&arenas[s.map]?s.map:0,
     mode:s.mode==='zone'?'zone':'time',minutes:pick(s.minutes,[1,3,5,10],5),target:pick(s.target,[15,30,45,60],45),
     difficulty:pick(s.difficulty,['easy','normal','hard'],'easy'),bots:s.bots!==false
@@ -46,12 +47,13 @@ function clearControl(s) {
 function readInput(m) {
   if (![m.x,m.y,m.yaw,m.pitch].every(Number.isFinite))return null
   return {x:clamp(m.x,-1,1),y:clamp(m.y,-1,1),yaw:m.yaw%(2*Math.PI),pitch:clamp(m.pitch,-1.43,1.43),
+    crouch:m.crouch===true,lean:Number.isFinite(m.lean)?clamp(m.lean,-1,1):0,
     sprint:m.sprint===true,aim:m.aim===true,fire:m.fire===true}
 }
 function quizFor(q) {
   if(!q)return null
-  const {id,reason,done,need,mistakes,question:{a,b,op}}=q
-  return {id,reason,done,need,mistakes,question:{a,b,op}}
+  const {id,reason,done,need,mistakes,question:{a,b,c,kind,op}}=q
+  return {id,reason,done,need,mistakes,question:{a,b,c,kind,op}}
 }
 
 export class Rooms {
@@ -83,7 +85,7 @@ export class Rooms {
       if(m.type==='create'){
         if(this.rooms.size>=this.limit)return error(ws,'Spillserveren er full. Prøv igjen litt senere.')
         const settings=options(m.settings)
-        if(!settings)return error(ws,'Velg minst én regneart under Kampoppsett.')
+        if(!settings)return error(ws,'Velg minst én kategori under Kampoppsett.')
         let code
         do { code=String(randomInt(100000,1000000)) } while(this.rooms.has(code))
         room={code,settings,seats:[],round:0,game:null,created:now}
@@ -167,7 +169,7 @@ export class Rooms {
     }
     if(player.phase!=='playing' || m.epoch!==s.epoch)return
     if(m.type==='reload'){
-      if(g.reload(s.id))this.sendState(room,s,this.snapshot(room,[]))
+      if(g.reload(s.id,m.crouch))this.sendState(room,s,this.snapshot(room,[]))
     }
     if(m.type==='input' && Number.isSafeInteger(m.seq) && m.seq>s.ack){
       const control=readInput(m)
