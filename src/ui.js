@@ -208,11 +208,11 @@ $('#profile').onclick=()=>{
 }
 export const stat=(n,label)=>'<div><strong>'+n+'</strong><span>'+label+'</span></div>'
 export function howTo(onBack=closeDialog) {
-  const keys=[['W A S D','Beveg deg'],['Mus','Se deg rundt'],['Venstreklikk','Skyt'],['Høyreklikk','Hold for å sikte'],['Shift','Løp'],['R','Lad om'],['Enter','Svar'],['Esc','Pause']]
-  showDialog('Slik spiller du','<p>Du spiller på blått lag med tre boter. Treff de oransje motspillerne. Ett treff er nok!</p>'+
+  const keys=[['W A S D','Beveg deg'],['Mus','Se deg rundt'],['Venstreklikk','Skyt'],['Høyreklikk','Hold for å sikte'],['Shift','Løp'],['R','Lad om'],['Enter','Svar'],['Esc','Kampmeny / pause']]
+  showDialog('Slik spiller du','<p>Velg flerspiller og del romkoden, eller spill alene med boter. Treff motspillerne på det andre laget. Ett treff er nok!</p>'+
     '<div class="rules"><div>'+ic('RotateCcw')+'<span><b>10 skudd i magasinet</b>Løs én oppgave for å lade om. Ved tomt magasin vises oppgaven automatisk.</span></div>'+
     '<div>'+ic('Target')+'<span><b>Når du blir truffet</b>Svar riktig på fem oppgaver. Så venter du fire sekunder i kø før du er tilbake.</span></div></div>'+
-    '<p>Spillet står stille mens du regner. Prøv igjen om du svarer feil.</p>'+
+    '<p>I flerspiller fortsetter kampen mens du regner. Finn dekning før du lader om. I enspiller stopper klokka.</p>'+
     '<h3>Kontroller</h3><div class="controls">'+keys.map(([key,label])=>'<span><kbd>'+key+'</kbd>'+label+'</span>').join('')+
     '</div><p>Du kan også sikte med piltastene og skyte med mellomrom.</p>'+commit('Skjønner'),onBack)
   $('#commit').onclick=onBack

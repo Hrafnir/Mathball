@@ -1,0 +1,156 @@
+dialog.mp-entry, dialog.mp-room {
+  --margin:clamp(16px,3vw,30px);
+  width:min(94vw,540px);
+  max-width:94vw;
+}
+dialog.mp-room { width:min(94vw,650px) }
+:is(.mp-entry,.mp-room) .dialog-head { margin-bottom:17px }
+:is(.mp-entry,.mp-room) p:empty { display:none }
+:is(.mp-entry,.mp-room) .confirm { margin-top:14px }
+.mp-row,.mp-invite,.mp-option {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+}
+.mp-row button,#copy-invite { flex:none; padding-inline:17px }
+.mp-preview {
+  display:flex;
+  gap:15px;
+  overflow:hidden;
+  border:1px solid #405981;
+  border-radius:8px;
+  background:#06132d9c;
+}
+.mp-preview img { width:31%; min-height:76px; object-fit:cover; clip-path:polygon(0 0,100% 0,90% 100%,0 100%) }
+.mp-preview div { align-self:center; padding:8px 8px 8px 0 }
+.mp-preview strong { font:italic 800 24px/1.05 var(--sport); letter-spacing:.025em; text-transform:uppercase }
+.mp-preview span { display:block; font-size:15px; line-height:1.3; color:var(--muted) }
+.mp-preview span:first-of-type { margin-top:3px; color:#fff; font-weight:700 }
+
+/* Entry and invitations */
+#mp-form>label:not(.mp-option),.mp-invite>div>span {
+  display:block;
+  font:700 18px var(--sport);
+  letter-spacing:.05em;
+  text-transform:uppercase;
+}
+#mp-form input[type=text] { min-width:0; margin-top:7px; padding-block:11px; outline-offset:1px }
+#mp-form input[aria-invalid=true] { border-color:#ff99b4 }
+#mp-form label[for=join-code] { margin:14px 0 7px }
+#mp-form #join-code {
+  margin:0;
+  height:50px;
+  font:700 27px var(--sport);
+  font-variant-numeric:tabular-nums;
+  letter-spacing:.14em;
+  text-align:center;
+}
+#mp-form #join-code:placeholder-shown { font:500 17px 'Barlow',sans-serif; letter-spacing:0 }
+#join-code::placeholder { color:#8fa7cd }
+#mp-form #join-room { width:37%; min-height:50px; margin:0; padding:0 }
+.mp-divider { margin:20px 0 14px; color:var(--muted); font-size:16px }
+.mp-divider::before,.mp-divider::after { content:''; flex:1; height:1px; background:#42577e }
+.mp-option { min-height:42px; font-weight:700; cursor:pointer }
+.mp-option input {
+  appearance:none;
+  background:#273c66;
+  width:46px;
+  height:26px;
+  margin:0;
+  border-radius:14px;
+  padding:3px;
+  cursor:pointer;
+  flex-shrink:0;
+}
+.mp-option input::before {
+  content:'';
+  display:block;
+  width:20px;
+  height:20px;
+  background:white;
+  border-radius:50%;
+  transition:transform .15s;
+}
+.mp-option input:checked { background:var(--cyan) }
+.mp-option input:checked::before { background:var(--ink); transform:translateX(20px) }
+
+/* Room and team selection */
+.mp-invite { margin-bottom:15px; padding:0 0 0 14px; border-left:4px solid var(--yellow) }
+.mp-invite>div>span { font-size:15px; color:var(--muted); letter-spacing:.11em }
+#room-code {
+  display:block;
+  font:700 clamp(32px,7vw,48px)/1 var(--sport);
+  font-variant-numeric:tabular-nums;
+  letter-spacing:.1em;
+  color:var(--yellow);
+  user-select:all;
+  -webkit-user-select:all;
+  cursor:text;
+}
+.mp-teams {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+  margin:14px 0 10px;
+}
+.mp-team h3 {
+  padding:8px 12px;
+  margin:0;
+  border-block-start:3px solid currentColor;
+  border-radius:6px 6px 0 0;
+  background:linear-gradient(110deg,#064882,#0b2f63);
+}
+.mp-team.t-orange h3 { background:linear-gradient(110deg,#812a14,#4c1e21); color:#ffb282 }
+.mp-team h3 span { color:white; font-size:16px; letter-spacing:.02em }
+.mp-team ul { list-style:none; padding:0; margin:0; border-radius:0 0 6px 6px; overflow:hidden }
+.mp-team li {
+  display:flex;
+  align-items:center;
+  gap:7px;
+  padding:0 12px;
+  min-height:36px;
+  background:#050e29b3;
+  font-weight:700;
+}
+.mp-team li+li { border-top:1px solid #7d99c32e }
+.mp-team bdi { color:white; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.mp-team small { padding:2px 6px; border-radius:4px; color:var(--ink); font-size:13px }
+.mp-team .mp-me { background:#16659a80; box-shadow:inset 3px 0 currentColor }
+.mp-team.t-orange .mp-me { background:#8734147a }
+.mp-me small { background:#56e3ff }
+.t-orange .mp-me small { background:#ff9d72 }
+.mp-team .mp-empty { color:#9aaecd; font-weight:500; font-size:15px }
+.mp-host { display:flex; gap:4px; align-items:center; color:var(--yellow); font-size:13px }
+.mp-host svg { fill:var(--yellow); stroke:none }
+.mp-offline bdi { color:#a6b6cd }
+.mp-offline small { background:#253458; color:var(--muted) }
+#room-fill { font-size:15px; color:var(--muted) }
+#room-status { text-align:center; margin:12px 0 0; color:#d7e7ff }
+#leave-room { min-height:32px; margin-top:12px }
+
+@media(max-width:540px) {
+  .mp-preview { gap:9px }
+  .mp-preview img { width:29% }
+  .mp-preview strong { font-size:21px }
+  .mp-preview span,#room-fill,.mp-team .mp-empty { font-size:14px }
+  .mp-row button,#copy-invite { padding-inline:10px; font-size:15px }
+  #mp-form #join-room { font-size:21px }
+  .mp-invite { padding-left:9px; gap:6px }
+  .mp-teams { gap:7px }
+  .mp-team h3 { font-size:16px; letter-spacing:.02em; padding:7px; gap:3px }
+  .mp-team h3 span { font-size:14px }
+  .mp-team li { gap:4px; padding:0 7px; font-size:14px }
+  .mp-host span { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden }
+}
+@media(max-width:360px) {
+  #room-code { font-size:29px; letter-spacing:.05em }
+  #copy-invite { font-size:14px; padding-inline:7px }
+  #mp-form #join-code { padding-inline:5px; letter-spacing:.08em }
+}
+@media(max-height:700px) {
+  dialog.mp-entry,dialog.mp-room { padding-block:17px }
+  :is(.mp-entry,.mp-room) .dialog-head,.mp-invite { margin-bottom:11px }
+  .mp-team li { min-height:32px }
+  #leave-room { margin-top:7px }
+}

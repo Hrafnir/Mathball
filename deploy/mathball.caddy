@@ -1,0 +1,8 @@
+@mathball path /mathball /mathball/*
+handle @mathball {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:3103 {
+        header_up X-Real-IP {remote_host}
+        stream_close_delay 5m
+    }
+}

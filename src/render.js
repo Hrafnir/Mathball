@@ -2,9 +2,10 @@ import * as T from 'three'
 import { createWorld, splatTexture } from './world.js'
 import { createPlayerModel } from './playerModel.js'
 import { createMarker } from './marker.js'
-import { EYE } from './match.js'
+import { EYE, intersect } from './match.js'
 
 const colors={blue:0x05cfff,orange:0xff5421}
+const nameHeight=21
 const hipFov=70, sightFov=60
 const hipTangent=Math.tan(T.MathUtils.degToRad(hipFov/2))
 const up=new T.Vector3(0,0,1)
@@ -36,6 +37,78 @@ function facingSymbol(color) {
   }
   return group
 }
+
+// A slot can change hands or revert to a bot. Only rebuild its texture on a name change.
+function setName(model,name,team) {
+  const old=model.label
+  if (old) {
+    old.removeFromParent()
+    old.material.map.dispose()
+    old.material.dispose()
+    model.label=undefined
+  }
+  if (!name) return
+  const canvas=document.createElement('canvas'), ctx=canvas.getContext('2d')
+  const font='700 36px Barlow, sans-serif'
+  ctx.font=font
+  canvas.width=Math.min(440,Math.ceil(ctx.measureText(name).width)+48)
+  canvas.height=56
+  ctx.fillStyle='rgba(7,15,44,.88)'
+  ctx.beginPath()
+  ctx.roundRect(0,0,canvas.width,56,12)
+  ctx.fill()
+  ctx.fillStyle=team==='blue'?'#05cfff':'#ff5421'
+  ctx.fillRect(9,12,7,32)
+  ctx.fillStyle='white'
+  ctx.font=font
+  ctx.textBaseline='middle'
+  ctx.fillText(name,28,29,canvas.width-44)
+  const map=new T.CanvasTexture(canvas)
+  map.colorSpace=T.SRGBColorSpace
+  const label=model.label=new T.Sprite(new T.SpriteMaterial({
+    map,sizeAttenuation:false,depthWrite:false,fog:false
+  }))
+  label.name=name
+  label.userData.width=nameHeight*canvas.width/canvas.height
+  label.userData.screen=new T.Vector3()
+  label.center.set(.5,0)
+  model.group.add(label)
+}
+
+// Place the lowest names first and move overlapping names up by one line.
+function stackNames(labels,camera) {
+  if (!labels.length) return
+  camera.updateMatrixWorld()
+  const pixel=2/(camera.projectionMatrix.elements[5]*innerHeight)
+  for (const label of labels) {
+    const {screen,width}=label.userData
+    label.scale.set(width*pixel,nameHeight*pixel,1)
+    screen.addVectors(label.parent.position,label.position).project(camera)
+    screen.x*=innerWidth/2
+    screen.y*=innerHeight/2
+  }
+  labels.sort((a,b)=>a.userData.screen.y-b.userData.screen.y)
+  for (let i=0;i<labels.length;i++) {
+    const {screen,width}=labels[i].userData, y=screen.y
+    for (let j=0;j<i;j++) {
+      const earlier=labels[j].userData
+      if (earlier.screen.z>1 || earlier.screen.z< -1) continue
+      if (Math.abs(screen.x-earlier.screen.x)<(width+earlier.width)/2+2)
+        screen.y=Math.max(screen.y,earlier.screen.y+nameHeight+2)
+    }
+    labels[i].center.y=(y-screen.y)/nameHeight
+  }
+}
+
+// A label can peek over a wall even when the player's helmet is fully hidden.
+function headVisible(eye,p,blocks) {
+  const dx=p.x-eye.x, dy=1.68-eye.y, dz=p.z-eye.z
+  for (const b of blocks) {
+    if (intersect(eye,dx,dy,dz,b.x,b.h/2,b.z,b.w/2,b.h/2,b.d/2,1)) return false
+  }
+  return true
+}
+
 function zoneDisplay(zone) {
   const group=new T.Group()
   group.position.set(zone.x,0,zone.z)
@@ -64,9 +137,10 @@ export class View {
     this.camera=new T.PerspectiveCamera(hipFov,1,.045,180)
     this.marker=createMarker()
     this.actors=new T.Group()
-    this.models=Array.from({length:7},(_,i)=>{
-      const team=i<3?'blue':'orange'
-      const model=createPlayerModel(team,i+2)
+    this.labels=[]
+    this.models=Array.from({length:8},(_,id)=>{
+      const team=id<4?'blue':'orange'
+      const model=createPlayerModel(team,id+1)
       model.group.traverse(o=>{o.castShadow=false})
       model.tag=facingSymbol(colors[team])
       model.shadow=new T.Mesh(new T.CircleGeometry(.49,14),new T.MeshBasicMaterial({
@@ -94,6 +168,12 @@ export class View {
   }
   setMatch(match,quality) {
     this.actors.removeFromParent()
+    this.labels.length=0
+    for (const model of this.models) {
+      model.player=null
+      model.group.visible=model.tag.visible=model.shadow.visible=false
+      setName(model)
+    }
     if (this.scene && this.arena!==match.arena) {
       release(this.scene)
       this.scene=null
@@ -166,18 +246,32 @@ export class View {
       camera.position.set(me.x,Math.min(8,EYE+3+(4-me.respawn)*.55),me.z)
       camera.lookAt(0,0,0)
     }
-    for (let i=1;i<fighters.length;i++) {
-      const p=fighters[i], model=this.models[i-1]
-      model.group.visible=model.shadow.visible=p.alive
-      model.tag.visible=p.alive && (p.team==='blue' || p.shield>0)
-      if (!p.alive) continue
+    // Snapshots may contain a sparse roster in any order, including our own slot.
+    for (const model of this.models) model.player=null
+    for (const p of fighters) if (p.id!==me.id) this.models[p.id].player=p
+    this.labels.length=0
+    for (const model of this.models) {
+      const p=model.player
+      const name=p?.human===true && p.name ? p.name : undefined
+      if (name!==model.label?.name) setName(model,name,p?.team)
+      model.group.visible=model.shadow.visible=!!p?.alive
+      model.tag.visible=!!p?.alive && (p.team===me.team || p.shield>0)
+      if (!p?.alive) continue
       model.group.position.set(p.x,0,p.z)
       model.group.rotation.y=p.yaw
       model.tag.position.set(p.x,2.17+.04*Math.sin(time*4),p.z)
       model.tag.quaternion.copy(camera.quaternion)
       model.shadow.position.set(p.x,.017,p.z)
+      const label=model.label
+      if (label) {
+        label.visible=headVisible(camera.position,p,this.arena.blocks)
+        if (label.visible) this.labels.push(label)
+        else model.tag.visible=false
+        label.position.y=model.tag.visible?2.34:2.02
+      }
       model.update(dt,{time,speed:p.speed,shooting:p.recoil,pitch:p.pitch})
     }
+    stackNames(this.labels,camera)
     for (const team of ['blue','orange']) {
       for (const m of this.dots[team]) if (m.visible) {
         m.life-=dt
@@ -192,7 +286,7 @@ export class View {
         const m=list[idx++]
         m.visible=true
         m.position.set(b.x,b.y,b.z)
-        if (b.owner===me && !b.aimed) {
+        if (b.owner.id===me.id && !b.aimed) {
           const amount=Math.max(0,1-b.age*6)
           m.position.x+=.21*Math.cos(me.yaw)*amount
           m.position.y-=.19*amount
@@ -201,7 +295,7 @@ export class View {
         m.quaternion.setFromUnitVectors(up,normal.set(b.dir.x,b.dir.y,b.dir.z))
         m.scale.set(.84,.84,2.6)
         // Don't fill the lens with the player's own paintball on launch.
-        if (b.aimed) m.scale.multiplyScalar(T.MathUtils.smoothstep(b.age,.03,.14))
+        if (b.owner.id===me.id && b.aimed) m.scale.multiplyScalar(T.MathUtils.smoothstep(b.age,.03,.14))
       }
       while(idx<list.length)list[idx++].visible=false
     }

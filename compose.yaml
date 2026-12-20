@@ -1,0 +1,19 @@
+services:
+  mathball:
+    build: .
+    restart: unless-stopped
+    environment:
+      ORIGIN: https://pedspill.no
+    ports:
+      - "127.0.0.1:3103:4180"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 320m
+    cpus: 0.65
+    pids_limit: 80
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4180/mathball/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

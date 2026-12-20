@@ -2,6 +2,8 @@ import { $, audio, settings, save, ic, showDialog, closeDialog, howTo, showSetti
 import { Match, MAGAZINE } from './match.js'
 import { arenas } from './arenas.js'
 import { hint } from './practice.js'
+import { Connection, savedSeat } from './online.js'
+import { showMultiplayer, showRoom } from './lobby.js'
 
 const home=$('#home'), game=$('#game'), canvas=$('#screen')
 const keys=new Set()
@@ -10,7 +12,8 @@ const reticle=$('.reticle')
 const gauge=$('#gauge')
 gauge.innerHTML='<i></i>'.repeat(MAGAZINE)
 let match,view,paused=false,loading=false,locked=false,drag=false,trigger=false,tap=false
-let denied=false
+let denied=false,connection=null,roundToken=0,shownQuestion=null
+const online=()=>match!=null && match===connection?.round
 let raf,elapsed=0,last=0,shownPhase='',messageUntil=-1,feed=[]
 const active=()=>match && !loading && !paused && ['playing','queue'].includes(match.phase)
 
@@ -96,7 +99,10 @@ function hud(){
   text('blue',score.blue);text('orange',score.orange)
   text('clock',s.mode==='time'?timer(s.minutes*60-time):'Først til '+s.target)
   text('game-mode',s.mode==='time'?'Lagkamp':'Sonekamp')
-  text('zone-label',s.mode==='time'?'':({blue:'Dere holder sonen',orange:'Oransje holder sonen',contested:'Kamp om sonen'}[zoneOwner]||'Ta sonen i midten'))
+  text('zone-label',s.mode==='time'?'':zoneOwner===me.team?'Dere holder sonen':zoneOwner==='contested'?'Kamp om sonen':zoneOwner?'Motlaget holder sonen':'Ta sonen i midten')
+  const countdown=match.countdown
+  $('#start-count').hidden=!countdown
+  if(countdown)text('start-count','Kampstart om '+countdown)
   text('bullets',me.ammo)
   text('hit-count',stats.hits+' treff')
   text('countdown',Math.ceil(me.respawn))
@@ -108,15 +114,24 @@ function hud(){
   $('#hit-marker').hidden=messageUntil-time<.88
   text('status',phase!=='playing'?'':time<messageUntil?'Treff!':me.shield>0?'Beskyttet · '+Math.ceil(me.shield)+' s':
     me.ammo<=2?'Lad om med R':me.reload>0?'Lader om …':'')
-  text('guide',!locked?(denied?'Mus eller piltaster  Sikt     •     P  Pause':'Klikk for musestyring · P for pause'):
-    time<8?'WASD  Gå     •     Venstreklikk  Skyt     •     R  Lad om     •     Esc  Pause':'')
+  const menu=online()?'Kampmeny':'Pause'
+  text('guide',!locked?(denied?'Mus eller piltaster  Sikt     •     P  '+menu:'Klikk for musestyring · P  '+menu):
+    time<8?'WASD  Gå     •     Venstreklikk  Skyt     •     R  Lad om     •     Esc  '+menu:'')
   $('#pause').hidden=locked
   const oldCount=feed.length
   feed=feed.filter(item=>time<item.end)
   if(feed.length!==oldCount)renderFeed()
 }
 function renderFeed(){
-  $('#feed').innerHTML=feed.map(({by,p})=>'<div><b class="t-'+by.team+'">'+by.name+'</b>'+ic('Crosshair')+'<b class="t-'+p.team+'">'+p.name+'</b></div>').join('')
+  $('#feed').replaceChildren(...feed.map(({by,p})=>{
+    const row=document.createElement('div')
+    row.innerHTML='<b></b>'+ic('Crosshair')+'<b></b>'
+    for (const [el,f] of [[row.firstElementChild,by],[row.lastElementChild,p]]){
+      el.className='t-'+f.team
+      el.textContent=f===match.me?'Du':f.name
+    }
+    return row
+  }))
 }
 function eventEffects(){
   const me=match.me
@@ -142,8 +157,9 @@ function eventEffects(){
 }
 function quiz(){
   const {done,need,reason,question,mistakes}=match.quiz
+  shownQuestion=match.quiz.id
   const hit=reason==='hit'
-  const intro=hit?'Svar riktig på fem oppgaver for å komme i kø.':'Svar riktig for å fylle magasinet med 10 skudd.'
+  const intro=hit?'Svar riktig på fem oppgaver for å komme i kø.':online()?'Svar riktig for å lade om. Du kan fortsatt bli truffet.':'Svar riktig for å fylle magasinet med 10 skudd.'
   const progress=hit?'<div id="steps">'+Array.from({length:need},(_,i)=>'<i class="'+(i<done?'filled':'')+'"></i>').join('')+'</div>':''
   const title=hit?'Du ble truffet!':'Lad om'
   showDialog(title,'<p>'+intro+'</p>'+progress+
@@ -156,10 +172,15 @@ function quiz(){
   const field=$('#answer')
   field.oninput=()=>{field.value=field.value.replace(/[^0-9]/g,'')}
   field.focus()
+  if(online()) $('#math-pause').textContent='Kampmeny'
   $('#math-pause').onclick=pause
   $('#answer-form').onsubmit=e=>{
     e.preventDefault()
     if(!field.value || paused || match.phase!=='math')return
+    if(online()){
+      if(!field.readOnly && match.answer(Number(field.value)))field.readOnly=true
+      return
+    }
     if(!match.answer(Number(field.value))){
       audio.play('wrong')
       text('feedback','Prøv igjen. '+hint(question))
@@ -175,7 +196,8 @@ function quiz(){
   }
 }
 function syncPhase(){
-  if(shownPhase===match.phase)return
+  if(shownPhase===match.phase && (match.phase!=='math' || shownQuestion===match.quiz?.id))return
+  const previous=shownPhase
   shownPhase=match.phase
   const queue=shownPhase==='queue'
   $('#queue').hidden=!queue
@@ -185,13 +207,20 @@ function syncPhase(){
     cancelAnimationFrame(raf)
     quiz()
   } else if(shownPhase==='ended'){
+    cancelAnimationFrame(raf)
+    paused=false
     unlock()
     results()
+  } else if(previous==='math' && online()){
+    closeDialog()
+    lock()
+    run()
   }
 }
 function pause(){
   if(paused || !match || match.phase==='ended')return
   paused=true
+  if(online())match.stop()
   cancelAnimationFrame(raf)
   unlock()
   pauseMenu()
@@ -200,44 +229,58 @@ $('#pause').onclick=pause
 function resume(){
   paused=false
   view.resize(settings.quality)
-  if(match.phase==='math'){quiz();return}
+  if(match.phase==='math'){shownPhase='math';quiz();return}
   closeDialog()
+  shownPhase=''
+  syncPhase()
   lock();run()
 }
 function pauseMenu() {
-  showDialog('Pause','<p>'+match.arena.name+' · '+(settings.mode==='time'?'Lagkamp':'Sonekamp')+' · '+match.score.blue+' – '+match.score.orange+'</p>'+
+  showDialog(online()?'Kampmeny':'Pause',(online()?'<p>Kampen fortsetter mens menyen er åpen.</p>':'')+'<p>'+match.arena.name+' · '+(match.settings.mode==='time'?'Lagkamp':'Sonekamp')+' · '+match.score.blue+' – '+match.score.orange+'</p>'+
     '<button class="confirm" id="resume">'+ic('Play')+'Fortsett</button>'+
     '<button class="secondary" id="config">'+ic('Settings')+'Innstillinger</button>'+
     '<button class="secondary" id="help">'+ic('Keyboard')+'Slik spiller du</button>'+
-    '<button class="sub-link" id="leave">Avslutt kamp</button>',resume)
+    '<button class="sub-link" id="leave">'+(online()?'Forlat rommet':'Avslutt kamp')+'</button>',resume)
   $('#resume').onclick=resume
   $('#config').onclick=()=>showSettings(pauseMenu)
   $('#help').onclick=()=>howTo(pauseMenu)
   $('#leave').onclick=()=>{
-    showDialog('Avslutte kampen?','<p>Resultatet fra denne kampen blir ikke lagret.</p><button class="confirm" id="exit">Til hovedmenyen</button><button class="secondary" id="back">Tilbake</button>',pauseMenu)
+    showDialog(online()?'Forlate rommet?':'Avslutte kampen?','<p>Resultatet fra denne kampen blir ikke lagret.</p><button class="confirm" id="exit">Til hovedmenyen</button><button class="secondary" id="back">Tilbake</button>',pauseMenu)
     $('#exit').onclick=toMenu
     $('#back').onclick=pauseMenu
   }
 }
 function results(){
   const {stats,score}=match
-  const win=score.blue>score.orange
-  const xp=stats.correct*5+(win?20:0)
-  settings.xp+=xp;settings.played++
-  settings.won+=Number(win);settings.hits+=stats.hits;settings.answered+=stats.correct
-  save()
+  const other=match.me.team==='blue'?'orange':'blue'
+  const win=score[match.me.team]>score[other]
+  const xp=match.abandoned?0:stats.correct*5+(win?20:0)
+  if(!match.abandoned){
+    settings.xp+=xp;settings.played++
+    settings.won+=Number(win);settings.hits+=stats.hits;settings.answered+=stats.correct
+    save()
+  }
   const labels={'×':'Ganging','+':'Addisjon','−':'Subtraksjon'}
   const summary=Object.entries(stats.byOp).map(([op,o])=>'<p class="result-type"><b>'+labels[op]+'</b>'+o.correct+' riktige · '+o.wrong+' feil</p>').join('')
-  showDialog(win?'Seier!':score.blue===score.orange?'Uavgjort':'Oransje vant',
+  showDialog(match.abandoned?'Kampen ble avbrutt':win?'Seier!':score.blue===score.orange?'Uavgjort':other==='orange'?'Oransje vant':'Blått lag vant',
+    (match.abandoned?'<p>Det er ikke spillere igjen på begge lag.</p>':'')+
     '<div class="final-score"><span class="t-blue">'+score.blue+'</span> – <span class="t-orange">'+score.orange+'</span></div>'+
     '<div class="stats">'+stat(stats.hits,'Treff')+stat(stats.shots,'Skudd')+stat(stats.correct,'Riktige svar')+stat(stats.wrong,'Feil svar')+'</div>'+
     summary+'<div class="earned">'+ic('Star')+' +'+xp+' XP</div>'+
-    '<button id="again" class="confirm">'+ic('RotateCcw')+'Spill igjen</button><button id="menu" class="secondary">Hovedmeny</button>',toMenu,'results')
-  $('#again').onclick=start; $('#menu').onclick=toMenu
+    '<button id="again" class="confirm">'+ic('RotateCcw')+(online()?'Til venterommet':'Spill igjen')+'</button><button id="menu" class="secondary">Hovedmeny</button>',toMenu,'results')
+  $('#again').onclick=online()?()=>{clearGame();renderRoom(connection.room)}:()=>start(); $('#menu').onclick=toMenu
+}
+function clearGame(){
+  roundToken++
+  unlock(); cancelAnimationFrame(raf); closeDialog()
+  match=null;paused=false;loading=false;game.hidden=true;home.hidden=false
+  game.classList.remove('loading')
 }
 function toMenu(){
-  unlock(); cancelAnimationFrame(raf); closeDialog()
-  match=null;paused=false;game.hidden=true;home.hidden=false
+  connection?.close()
+  connection=null
+  clearGame()
+  if(location.hash.startsWith('#rom='))history.replaceState(null,'',location.pathname)
 }
 function frame(now){
   if(!active())return
@@ -263,8 +306,9 @@ function run(){
   last=performance.now()
   raf=requestAnimationFrame(frame)
 }
-async function start(){
+async function start(round=null){
   if(loading)return
+  const token=++roundToken
   loading=true
   denied=false
   closeDialog()
@@ -273,24 +317,121 @@ async function start(){
   audio.unlock()
   game.hidden=false;home.hidden=true
   game.classList.add('loading')
-  lock()
+  if(!round)lock()
   try{
     const {View}=await import('./render.js')
+    if(token!==roundToken)return
     view??=new View(canvas)
-    match=new Match(arenas[settings.map],settings)
+    match=round??new Match(arenas[settings.map],settings)
     feed=[];renderFeed()
-    shownPhase='';messageUntil=-1
-    syncPhase()
-    hud()
+    shownPhase='';shownQuestion=null;messageUntil=-1
+    $('.team-box strong').textContent=match.me.team==='blue'?'Blått lag':'Oransje lag'
+    $('.team-box').classList.toggle('other-team',match.me.team==='orange')
+    $('#pause').title=round?'Kampmeny (Esc)':'Pause (Esc)'
+    $('#pause').setAttribute('aria-label',$('#pause').title)
     view.setMatch(match,settings.quality)
     view.draw(match,0,input)
     loading=false
-    run()
+    game.classList.remove('loading')
+    hud()
+    syncPhase()
+    if(active())run()
   } catch(err){
     console.error(err)
-    loading=false
     toMenu()
     showDialog('Kunne ikke starte','<p>Sjekk at nettleseren støtter WebGL 2 og at maskinvareakselerasjon er på. Last deretter siden på nytt.</p>',closeDialog)
-  } finally{game.classList.remove('loading')}
+  }
 }
-$('#start').onclick=start
+$('#start').onclick=()=>start()
+
+function renderRoom(room) {
+  history.replaceState(null,'','#rom='+room.code)
+  showRoom(room,{
+    onStart:()=>connection.send({type:'start'}),
+    onTeam:()=>connection.send({type:'team'}),
+    onLeave:toMenu,
+    onCopy:async()=>{
+      await navigator.clipboard.writeText(location.origin+location.pathname+'#rom='+room.code)
+      return true
+    }
+  })
+  // Preload the renderer as people assemble in the lobby.
+  import('./render.js').catch(()=>{})
+}
+
+function connect(request) {
+  showDialog('Kobler til','<p>Venter på spillserveren …</p>',toMenu)
+  const client=new Connection({
+    room(room){
+      if(!match && !loading)renderRoom(room)
+    },
+    begin(round) {
+      clearGame()
+      start(round)
+    },
+    update(round){
+      if(match!==round || loading)return
+      if(paused && match.phase!=='ended'){match.events.length=0;return}
+      if(match.phase==='math' || match.phase==='ended'){
+        eventEffects()
+        hud()
+      }
+      syncPhase()
+    },
+    answer(packet) {
+      if(!online() || packet.id!==match.quiz?.id)return
+      const field=$('#answer')
+      if(packet.correct){
+        audio.play('correct')
+        if(match.quiz.reason==='reload')audio.play('reload')
+      } else if (field){
+        field.readOnly=false
+        field.select()
+        field.focus()
+        if(!packet.retry){
+          audio.play('wrong')
+          text('feedback','Prøv igjen. '+hint(match.quiz.question))
+        }
+      }
+    },
+    error(message){
+      const status=$('#room-status')
+      if(status)status.textContent=message
+    },
+    reconnecting(){
+      clearGame()
+      showDialog('Kobler til igjen','<p>Vi prøver å hente plassen din i rommet.</p><button id="cancel-connect" class="secondary">Til hovedmenyen</button>',toMenu)
+      $('#cancel-connect').onclick=toMenu
+    },
+    failure(message){
+      toMenu()
+      multiplayer(request.code,message)
+    }
+  })
+  connection=client
+  client.connect(request)
+}
+
+function multiplayer(code='',error=''){
+  // The static GitHub Pages copy keeps solo play and links to the live server.
+  if(location.hostname.endsWith('.github.io')){
+    location.assign('https://pedspill.no/mathball/#rom='+code)
+    return
+  }
+  showMultiplayer({
+    code,error,onClose:toMenu,
+    onCreate(name,bots) {
+      const {map,mode,minutes,target,difficulty,tables,addition,subtraction}=settings
+      connect({type:'create',name,settings:{map,mode,minutes,target,difficulty,tables,addition,subtraction,bots}})
+    },
+    onJoin:(name,code)=>connect({type:'join',name,code})
+  })
+}
+$('#multiplayer').onclick=()=>multiplayer()
+const invitation=location.hash.match(/^#rom=(\d{6})?$/)
+if(invitation){
+  const seat=savedSeat()
+  if(seat && seat.code===invitation[1] && performance.getEntriesByType('navigation')[0]?.type==='reload')
+    connect({type:'resume',...seat})
+  else multiplayer(invitation[1]||'')
+}

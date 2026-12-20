@@ -1,0 +1,7 @@
+*
+!package.json
+!package-lock.json
+!server/
+!src/
+!dist/
+!node_modules/ws/

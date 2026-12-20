@@ -30,7 +30,8 @@
       <div class="lobby">
         <h1><img src="./logo.png" alt="Mathball" draggable="false"></h1>
         <nav class="actions" aria-label="Hovedmeny">
-          <button class="action primary" id="start"><i data-lucide="play"></i>Start kamp<i data-lucide="chevrons-right"></i></button>
+          <button class="action primary" id="multiplayer"><i data-lucide="users"></i>Flerspiller<i data-lucide="chevrons-right"></i></button>
+          <button class="action" id="start"><i data-lucide="play"></i>Enspiller</button>
           <button class="action" id="setup"><i data-lucide="sliders-horizontal"></i>Kampoppsett</button>
           <button class="action" id="how"><i data-lucide="circle-question-mark"></i>Slik spiller du</button>
         </nav>
@@ -58,6 +59,7 @@
           <section><small id="game-mode"></small><strong id="clock"></strong></section>
           <div class="orange"><span id="orange">0</span></div>
         </div>
+        <div id="start-count" hidden></div>
         <div id="zone-label"></div>
         <div id="feed"></div>
         <div class="reticle"><i></i></div>
